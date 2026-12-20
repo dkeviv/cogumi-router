@@ -37,6 +37,9 @@ type archRule struct {
 var archRules = []archRule{
 	// config imports nothing in the module, and every package may import it.
 	{name: "config"},
+	// auto builds the catalog-driven route plan and is pure: it reads the
+	// config and catalog values it is given, and reaches no I/O itself.
+	{name: "auto", allowed: []string{"catalog", "config"}, pure: true},
 	// policy is pure in its own files, but it imports classifier, whose model
 	// client reaches net/http. The rule is a direct-import rule on purpose; see
 	// the classifier-transitive-io check below instead of pretending that build
@@ -53,7 +56,7 @@ var archRules = []archRule{
 
 // guardedPackages is the fixed set archRules must cover, sorted. A rule deleted
 // by accident fails the coverage check instead of quietly shrinking the guard.
-var guardedPackages = []string{"config", "cost", "facts", "policy", "route"}
+var guardedPackages = []string{"auto", "config", "cost", "facts", "policy", "route"}
 
 // ioRoots are standard library packages, and package roots with their
 // subpackages, through which a pure package would reach the network, the
