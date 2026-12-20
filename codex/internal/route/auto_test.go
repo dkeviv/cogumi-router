@@ -33,10 +33,6 @@ func autoLunaHigh() config.Route {
 	return config.Route{Model: "gpt-6-luna", Effort: config.EffortHigh}
 }
 
-func autoLunaMedium() config.Route {
-	return config.Route{Model: "gpt-6-luna", Effort: config.EffortMedium}
-}
-
 func terraMedium() config.Route {
 	return config.Route{Model: "gpt-6.1-terra", Effort: config.EffortMedium}
 }

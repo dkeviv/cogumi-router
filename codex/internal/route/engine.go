@@ -553,6 +553,7 @@ func (e *Engine) resetHistory(th *thread, items int) {
 	th.measured, th.lastTotal = false, 0
 	th.context, th.contextTotal = responses.Context{}, 0
 	th.goalAnchor = ""
+	th.approx = 0
 	e.ledger.Forget(th.id)
 }
 
@@ -645,6 +646,10 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 			old, th.review = th.review, nil
 		}
 		e.resetHistory(th, n)
+		// The replaced prefix is gone, but this request's prefix is the new
+		// baseline. Keep it even if this step never reaches a decision record,
+		// so a later changed prefix is still detected.
+		th.goalContext = req.Context()
 	}
 	th.lastItems = n
 	if _, ok := cat.GroupOf(req.Model); !ok {

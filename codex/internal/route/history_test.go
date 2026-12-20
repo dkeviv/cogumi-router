@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/alexei-led/codex-router/internal/classifier"
 	"github.com/alexei-led/codex-router/internal/config"
 	"github.com/alexei-led/codex-router/internal/responses"
 )
@@ -62,6 +63,44 @@ func TestReplacedHistoryResetsLearnedState(t *testing.T) {
 	}
 	if th.measured || th.lastTotal != 0 {
 		t.Fatalf("measurement after replacement = measured %v total %d, want clear", th.measured, th.lastTotal)
+	}
+}
+
+func TestReplacedHistoryKeepsANewPrefixAnchorWithoutAFinishedStep(t *testing.T) {
+	h := newHarness(t, testConfig())
+	h.asker.script(answer(tier(config.TierHigh, 0.99)))
+
+	first := meta("th", "t1")
+	h.decide(historyRequest(t, high, "one"), first)
+
+	th := h.engine.thread("th")
+	if th.goalContext == (responses.Context{}) {
+		t.Fatal("first decision did not record a goal prefix")
+	}
+	if th.approx == 0 {
+		t.Fatal("first decision did not record an approximate input size")
+	}
+
+	// The replacement resets history, then the classifier fails, so this step
+	// produces no decision record to seed the prefix and size anchors again.
+	h.asker.script(fail(classifier.ErrUnreachable))
+	replacement := historyRequest(t, high, "a new task", "two", "three")
+	h.decide(replacement, meta("th", "t2"))
+
+	if th.goalContext != replacement.Context() {
+		t.Fatal("goalContext after replacement is not the new request's prefix")
+	}
+	if th.approx != 0 {
+		t.Fatalf("approximate input size after replacement = %d, want 0", th.approx)
+	}
+	// The replacement prefix, not an empty anchor, is now the detection base.
+	extended := historyRequest(t, high, "a new task", "two", "three", "four")
+	if _, ok := extended.AddedTokens(th.goalContext); !ok {
+		t.Fatal("an ordinary append after the reset is not recognised as a prefix extension")
+	}
+	changed := historyRequest(t, high, "other", "two", "three")
+	if _, ok := changed.AddedTokens(th.goalContext); ok {
+		t.Fatal("a changed same-size prefix matches the reset request's anchor")
 	}
 }
 
