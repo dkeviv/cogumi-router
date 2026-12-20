@@ -4,8 +4,8 @@
 
 codex-router and claude-router both ask the same question: how hard is this
 turn, and which model should run it? cogumi-router brings the two adapters
-together under one repository and one idea: **start on the smallest active
-model and only move up when the work needs it.**
+together under one repository and one idea: **you allow the models and
+rate them; each host's router chooses one for the work.**
 
 The hosts have different extension points. Codex is routed by a Go proxy
 that rewrites the request and syncs the footer; Claude Code is routed by a
@@ -20,7 +20,8 @@ are two adapters in this repository, not one binary. They share the
 
 Read [the shared Auto contract](docs/cogumi-auto.md) for the one part both
 hosts define the same way, and each adapter's README for installation and
-all its other settings.
+all its other settings. The baseline for both adapters is the
+[requirements](docs/superpowers/specs/2026-12-20-cogumi-router-requirements.md).
 
 ## You allow the models; the router picks one
 
@@ -39,8 +40,9 @@ with your capability rating for that pair:
 }
 ```
 
-- The **smallest active allowed pair** is the entry point (the Codex micro
-  route, and the cheapest qualified target at zero demand for Claude Auto).
+- For Codex, the **lowest active allowed pair** is the micro route. Claude
+  Auto keeps its native price-aware ranking: the cheapest qualified target
+  can be a higher-capability pair, even at zero demand.
 - The list is validated with one set of rules: entries sorted by capability
   in half steps from 0 to 3, one contiguous block per model, no duplicate
   pair, an effort the model accepts. `shared/auto-contract.json` holds the

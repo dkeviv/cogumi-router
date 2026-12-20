@@ -7,7 +7,7 @@ the entry point.
 
 **Design:** `docs/superpowers/specs/2026-12-20-cogumi-two-hosts-design.md`
 
-**Tech stack:** Go 1.27.4 (Codex), Node ≥22 (Claude Code plugin, no runtime
+**Tech stack:** Go 1.27.5 (Codex), Node ≥22 (Claude Code plugin, no runtime
 dependencies).
 
 ## Global constraints

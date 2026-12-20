@@ -6,7 +6,7 @@
 
 **Architecture:** Keep the existing Go proxy/app-server engine. Add an `internal/auto` package that derives a tier ladder from the user's `allowedModels`, the current Codex catalog, and visibility. The route engine uses that effective config per request; table mode remains unchanged. The plugin's existing hooks gain a `SubagentStart` line.
 
-**Tech Stack:** Go 1.27.4, existing codex-router packages, Codex plugin hooks/manifest, JSON config, Bubble Tea panel.
+**Tech Stack:** Go 1.27.5, existing codex-router packages, Codex plugin hooks/manifest, JSON config, Bubble Tea panel.
 
 **Spec:** `docs/superpowers/specs/2026-12-20-cogumi-router-requirements.md`
 

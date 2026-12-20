@@ -15,8 +15,8 @@ agents:
 - **Claude Code** — the JavaScript `claude-router` 2.0.0 plugin, whose
   native Auto engine already chooses a capability-rated model per demand.
 
-The product idea is the same in both hosts: **you start on the smallest
-active model and the router only moves up when the work needs it.** The
+The product idea is the same in both hosts: **you pick a small active
+allowed model and the router chooses an allowed pair for the work.** The
 user controls which models are allowed and how capable each one is.
 
 The two hosts have different extension points. Codex is a Go proxy that
@@ -35,7 +35,9 @@ learns once.
 - On Claude, `routingEngine: "auto"` with `allowedModels` restricts the
   router's Auto candidates to the allowed models and seeds their
   capability from the list.
-- The smallest active allowed pair is the entry point in both hosts.
+- Codex's ladder starts at its lowest active allowed pair; Claude Code
+  uses claude-router's native price-aware Auto ranking over the allowed
+  pairs (see the requirements, §3 S3).
 - Table/default behavior in both hosts stays what it was.
 - Tests in each host cover the shared contract from a common fixture file.
 
@@ -89,19 +91,22 @@ Both hosts accept this block in their router profile:
 }
 ```
 
-Rules (identical to the Codex requirements §6.2):
+Rules (the shared contract, [requirements](2026-12-20-cogumi-router-requirements.md)
+§3 S1–S3):
 
 - `allowedModels` is a non-empty array in Auto mode.
 - Each entry is an object with exactly `model`, `effort`, `capability`.
 - `model` is the host's model slug (Codex) or model id / alias (Claude);
-  it must be known in that host's model list.
-- `effort` is one of `low`, `medium`, `high`, `xhigh`, and the model must
-  accept it.
+  Codex skips an unknown catalog slug and Claude Auto rejects an unknown
+  model key.
+- `effort` is one of `low`, `medium`, `high`, `xhigh` on Codex; Claude also
+  accepts `max`. The model must accept the declared effort.
 - `capability` is a number 0 through 3 in half steps: the user's rating
   of that exact model/effort pair.
 - Duplicate `(model, effort)` pairs are invalid.
-- Entries are ordered by capability, non-decreasing. Equal capabilities
-  keep declaration order. All entries for one model are contiguous.
+- Entries are ordered by capability, non-decreasing, and all entries for
+  one model are contiguous. Equal capabilities are allowed; Codex uses
+  declaration order as the tie-break, Claude's Auto ranking does not.
 - The array replaces the shipped list. Omitting `allowedModels` keeps the
   host's existing behavior.
 - `allowedModels` is validated even when `routingEngine` is not `auto`,
@@ -154,8 +159,9 @@ state after the config merge, before validation:
 3. For every model not in the list, set `autoUse` to `never` in all three
    modes. Models in the list keep their settings.
 4. Keep `routingEngine: "auto"`; claude-router's demand engine then
-   targets the cheapest qualified allowed pair for the classified demand.
-   At demand 0 that is the smallest active allowed pair.
+   ranks qualified allowed pairs by its native cost, incumbent, capability
+   ordering. A higher-capability allowed pair can be cheaper even at
+   demand 0; array order does not break ties.
 
 An `allowedModels` block only takes effect in Auto; with `table` or
 `shadow` it is validated and otherwise ignored. Existing claude-router

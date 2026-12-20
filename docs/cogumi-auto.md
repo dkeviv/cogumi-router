@@ -1,7 +1,8 @@
 # The shared cogumi Auto contract
 
-cogumi-router routes model and effort for two hosts with one idea: **start
-on the smallest active model and only move up when the work needs it.**
+cogumi-router routes model and effort for two hosts with one idea: **you
+allow the models and rate them; the host's router chooses one for the
+work.**
 This page is the part both hosts share: the `allowedModels` block and what
 it means. Each host has its own configuration reference for everything
 else.
@@ -31,15 +32,17 @@ block is the same in both hosts:
 
 - `allowedModels` is a non-empty array in Auto mode. It replaces the
   host's shipped list.
-- Each entry has exactly `model`, `effort`, `capability`.
+- Each entry names `model`, `effort`, `capability`. Claude requires all
+  three; Codex currently accepts an omitted or null `capability` as 0.
 - `effort` is one of the efforts the model accepts. Codex:
   `low`, `medium`, `high`, `xhigh`. Claude Code adds `max`.
 - `capability` rates that exact model/effort pair: a number from 0 to 3
   in 0.5 steps. It is your rating, not a price.
 - A duplicate `(model, effort)` pair is an error.
-- Entries are sorted by capability, non-decreasing. Equal capabilities
-  keep the array order. All entries for one model must be contiguous.
-- The list is validated in every engine, but only Auto uses it.
+- Entries are sorted by capability, non-decreasing, and all entries for
+  one model must be contiguous. Equal capabilities are allowed. Codex
+  uses array order as the tie-break; Claude's native Auto ranking does not.
+- The list is validated in every engine, but only Auto uses it for routing.
 
 The block lives in each host's own router profile: the `codex-router`
 JSON config (see [its configuration reference](../codex/docs/configuration.md#auto-routing))
@@ -102,21 +105,27 @@ the same code.
 - **Claude Code** maps `allowedModels` into claude-router's own Auto
   engine: each allowed model's `capability` is replaced by the allowed
   effort ratings, and models outside the list get `autoUse: never` in
-  every mode. Auto still picks the cheapest candidate that meets the
-  classified demand; at demand 0 that is the smallest active allowed
-  pair. Existing claude-router capability settings are the alternative
-  when no `allowedModels` list is used.
+  every mode. Qualified candidates are ranked by claude-router's native
+  ordering — estimated cost, then incumbent, then capability — so a
+  higher-capability allowed pair can be cheaper even at demand 0, and
+  array order does not break ties. Existing claude-router capability
+  settings are the alternative when no `allowedModels` list is used.
 
 Everything else each host already does — modes, pins, pause, `/model`
 manual holds, public tables, cache accounting, events, panel — is
 unchanged by this contract.
 
-Two validation details differ. Claude Code rejects an explicitly empty
+Validation details differ. Claude Code rejects an explicitly empty
 `allowedModels` in every engine, while Codex rejects it only in Auto; and
 Claude Code can resolve a model and its efforts only in Auto (the list is
 shape-checked elsewhere), because the model catalogue it resolves against is
-also built in Auto. A list that resolves in one host need not resolve in
-the other: the models come from each host's own catalogue.
+also built in Auto. Codex also currently accepts an omitted or null
+`capability` as 0 (Claude rejects it), and a routing-patch switch from
+Auto to Table or Shadow does not restore the capability and `autoUse`
+maps that Auto seeded. The
+[requirements](superpowers/specs/2026-12-20-cogumi-router-requirements.md)
+are the full baseline. A list that resolves in one host need not resolve
+in the other: the models come from each host's own catalogue.
 
 ## Not in this milestone
 
