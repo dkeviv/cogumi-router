@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alexei-led/codex-router/internal/auto"
 	"github.com/alexei-led/codex-router/internal/catalog"
 	"github.com/alexei-led/codex-router/internal/classifier"
 	"github.com/alexei-led/codex-router/internal/config"
@@ -250,7 +251,11 @@ func (e *Engine) resumed(threadID string, r config.Route) (s Snapshot, resync, m
 	}
 	if th.native.Model == "" {
 		th.native, th.lastWritten, th.footer = r, r, r
-		th.tier, th.activity = cellForModel(e.cfg, r)
+		cfg, ok := e.effectiveConfig(e.cat.Current())
+		if !ok {
+			cfg = e.cfg
+		}
+		th.tier, th.activity = cellForModel(cfg, r)
 		th.held = true
 		e.log.Info("route seeded", "thread", threadID, "tier", th.tier, "model", r.Model, "effort", r.Effort)
 		return Snapshot{}, true, false
@@ -469,6 +474,15 @@ func (e *Engine) Decide(ctx context.Context, req *responses.Request, m responses
 	return rewriteOf(d)
 }
 
+// effectiveConfig is the config this decision uses. Table mode returns the
+// configured routes; Auto adds the current catalog's active allowed ladder.
+func (e *Engine) effectiveConfig(cat catalog.Catalog) (config.Config, bool) {
+	if e.cfg.RoutingEngine != config.RoutingEngineAuto {
+		return e.cfg, true
+	}
+	return auto.Effective(e.cfg, cat)
+}
+
 // begin reads the thread under the lock. It returns a fixed decision (a
 // retry's, or a held turn's route), nil step when the request passes unchanged, a review the new turn
 // replaced, for the caller to stop outside the lock, and whether the request
@@ -476,8 +490,9 @@ func (e *Engine) Decide(ctx context.Context, req *responses.Request, m responses
 func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, proj projectRead) (*step, *Decision, *review, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	cfg := e.cfg
 	now := e.now()
+	cat := e.cat.Current()
+	cfg, autoOK := e.effectiveConfig(cat)
 	original := config.Route{Model: req.Model, Effort: req.Effort}
 	e.bind(th, m.Account)
 	th.requestID, th.pendingContext = m.RequestID, responses.Context{}
@@ -505,6 +520,11 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 	}
 	th.model, th.lastActive = req.Model, now
 	if e.paused || th.paused || th.manual {
+		th.goalAnchor = ""
+		th.awaiting = nil
+		return nil, nil, nil, picked
+	}
+	if e.cfg.RoutingEngine == config.RoutingEngineAuto && (!autoOK || !auto.IsAllowed(cfg, original.Model)) {
 		th.goalAnchor = ""
 		th.awaiting = nil
 		return nil, nil, nil, picked
@@ -553,7 +573,6 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 		e.ledger.Forget(th.id)
 	}
 	th.lastItems = len(req.Input)
-	cat := e.cat.Current()
 	if _, ok := cat.GroupOf(req.Model); !ok {
 		th.goalAnchor, th.floor = "", ""
 		return nil, nil, old, false
@@ -904,6 +923,10 @@ func (e *Engine) finish(st *step, c cell) Decision {
 			return c.route
 		}
 		return st.routeIn(c.mode, t, activityFor(t))
+	}
+	if cfg.RoutingEngine == config.RoutingEngineAuto && !auto.IsActiveAllowed(cfg, st.cat, c.route.Model) {
+		c.route = st.routeIn(c.mode, c.tier, activityFor(c.tier))
+		c.reason = ReasonUnavailable
 	}
 	window := e.window(st, routeFor)
 	d := e.base(st)

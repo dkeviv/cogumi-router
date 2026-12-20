@@ -146,7 +146,11 @@ func (e *Engine) mode(th *thread) Mode {
 // alone. Baseline is the route Codex sends without the router: the thread's
 // first request, else the baseline tier's route.
 func (e *Engine) snapshot(th *thread, now time.Time) Snapshot {
-	cfg := e.cfg
+	cat := e.cat.Current()
+	cfg, ok := e.effectiveConfig(cat)
+	if !ok {
+		cfg = e.cfg
+	}
 	e.seq++
 	s := Snapshot{
 		Seq:              e.seq,
@@ -159,7 +163,6 @@ func (e *Engine) snapshot(th *thread, now time.Time) Snapshot {
 		ClassifierMedian: median(e.latencies),
 		Stats:            newTally().Stats,
 	}
-	cat := e.cat.Current()
 	s.RoutingMode, s.RoutingModeSource = e.routingMode(th)
 	s.Policy = cfg.Effective(s.RoutingMode)
 	s.Routes = map[config.Tier]config.Route{}

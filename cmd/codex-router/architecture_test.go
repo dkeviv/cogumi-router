@@ -51,7 +51,7 @@ var archRules = []archRule{
 	// and must not reach the transports (control, tui, proxy, link, listen,
 	// appserver), the process assembly (launcher, brain, service, setup,
 	// sessions) or the entry point.
-	{name: "route", allowed: []string{"catalog", "classifier", "config", "cost", "facts", "home", "policy", "responses"}},
+	{name: "route", allowed: []string{"auto", "catalog", "classifier", "config", "cost", "facts", "home", "policy", "responses"}},
 }
 
 // guardedPackages is the fixed set archRules must cover, sorted. A rule deleted
