@@ -483,6 +483,20 @@ func (e *Engine) effectiveConfig(cat catalog.Catalog) (config.Config, bool) {
 	return auto.Effective(e.cfg, cat)
 }
 
+// resetHistory drops everything learned from the prefix that was replaced.
+// The caller holds e.mu; fence also invalidates retries and a running review.
+func (e *Engine) resetHistory(th *thread, items int) {
+	th.switchedAt.items = min(th.switchedAt.items, items)
+	th.observedFrom = min(th.observedFrom, items)
+	e.fence(th)
+	th.failureFrom = 0
+	th.state = policy.State{Turn: th.state.Turn}
+	th.measured, th.lastTotal = false, 0
+	th.context, th.contextTotal = responses.Context{}, 0
+	th.goalAnchor = ""
+	e.ledger.Forget(th.id)
+}
+
 // begin reads the thread under the lock. It returns a fixed decision (a
 // retry's, or a held turn's route), nil step when the request passes unchanged, a review the new turn
 // replaced, for the caller to stop outside the lock, and whether the request
@@ -556,37 +570,29 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 	} else if th.turnOff {
 		return nil, e.holdStep(th, original), nil, false
 	}
-	if n := len(req.Input); n < th.lastItems {
-		// Compaction or a rewind replaced the history: cached prefixes and
-		// item cursors past its end are gone, and so is the vote streak.
+	n := len(req.Input)
+	replaced := n < th.lastItems
+	if !replaced && th.goalContext != (responses.Context{}) {
+		if _, ok := req.AddedTokens(th.goalContext); !ok {
+			replaced = true
+		}
+	}
+	if replaced {
+		// Compaction, a rewind, a clear, or a branch replaced the history:
+		// cached prefixes, measurements, votes and insertion cursors from the
+		// old prefix are gone.
 		if old == nil {
 			old, th.review = th.review, nil
 		}
-		th.switchedAt.items = min(th.switchedAt.items, n)
-		th.observedFrom = min(th.observedFrom, n)
-		e.fence(th)
-		th.failureFrom = 0
-		th.state = policy.State{Turn: th.state.Turn}
-		th.measured, th.lastTotal = false, 0
-		th.context, th.contextTotal = responses.Context{}, 0
-		th.goalAnchor = ""
-		e.ledger.Forget(th.id)
+		e.resetHistory(th, n)
 	}
-	th.lastItems = len(req.Input)
+	th.lastItems = n
 	if _, ok := cat.GroupOf(req.Model); !ok {
 		th.goalAnchor, th.floor = "", ""
 		return nil, nil, old, false
 	}
 	if first && proj.done {
 		e.setProject(th, proj)
-	}
-	if _, ok := req.AddedTokens(th.goalContext); !ok {
-		// Clear/rewind/branch may replace history without reducing its
-		// item count, and usage may never have been reported.
-		th.goalAnchor = ""
-		if th.goalContext != (responses.Context{}) {
-			e.fence(th)
-		}
 	}
 	mode, source := e.routingMode(th)
 	st := &step{
