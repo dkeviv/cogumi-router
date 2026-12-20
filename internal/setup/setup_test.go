@@ -725,3 +725,91 @@ func TestSetupUndoThroughSymlink(t *testing.T) {
 		t.Errorf("units left after undo: %v", got)
 	}
 }
+
+const autoStarter = "{\"routingEngine\":\"auto\"}\n"
+
+func TestAutoStarterCreated(t *testing.T) {
+	f := newFixture(t, userConfig)
+	cfg := filepath.Join(t.TempDir(), "router", "config.json")
+	o := f.options()
+	o.Config = cfg
+	if err := f.run(t, o); err != nil {
+		t.Fatalf("setup: %v\n%s", err, f.out)
+	}
+	if got := readFile(t, cfg); got != autoStarter {
+		t.Errorf("starter config = %q, want %q", got, autoStarter)
+	}
+	if got := mode(t, cfg); got != 0o600 {
+		t.Errorf("starter config mode = %v, want 0600", got)
+	}
+	if got := mode(t, filepath.Dir(cfg)); got != 0o700 {
+		t.Errorf("starter config directory mode = %v, want 0700", got)
+	}
+	if !strings.Contains(f.out.String(), "wrote "+cfg) {
+		t.Errorf("setup did not report writing the starter config:\n%s", f.out)
+	}
+}
+
+func TestAutoStarterExistingUnchanged(t *testing.T) {
+	f := newFixture(t, userConfig)
+	cfg := filepath.Join(t.TempDir(), "config.json")
+	const existing = "{\"routingEngine\":\"table\"}\n"
+	if err := os.WriteFile(cfg, []byte(existing), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := f.options()
+	o.Config = cfg
+	if err := f.run(t, o); err != nil {
+		t.Fatalf("setup: %v\n%s", err, f.out)
+	}
+	if got := readFile(t, cfg); got != existing {
+		t.Errorf("existing config = %q, want it unchanged %q", got, existing)
+	}
+}
+
+func TestAutoStarterDryRun(t *testing.T) {
+	f := newFixture(t, userConfig)
+	cfg := filepath.Join(t.TempDir(), "router", "config.json")
+	o := f.options()
+	o.Config, o.DryRun = cfg, true
+	if err := f.run(t, o); err != nil {
+		t.Fatalf("dry-run setup: %v\n%s", err, f.out)
+	}
+	if _, err := os.Stat(cfg); !os.IsNotExist(err) {
+		t.Errorf("dry run wrote the starter config (err %v)", err)
+	}
+	if _, err := os.Stat(filepath.Dir(cfg)); !os.IsNotExist(err) {
+		t.Errorf("dry run created the starter config directory (err %v)", err)
+	}
+	if out := f.out.String(); !strings.Contains(out, "dry run: would write "+cfg) {
+		t.Errorf("dry-run output did not name the would-write starter config:\n%s", out)
+	}
+}
+
+func TestAutoStarterWithoutConfigPath(t *testing.T) {
+	f := newFixture(t, userConfig)
+	o := f.options()
+	if err := f.run(t, o); err != nil {
+		t.Fatalf("setup: %v\n%s", err, f.out)
+	}
+	if strings.Contains(f.out.String(), "routingEngine") {
+		t.Errorf("setup with no router config path wrote a starter:\n%s", f.out)
+	}
+}
+
+func TestAutoStarterUndoKeepsFile(t *testing.T) {
+	f := newFixture(t, userConfig)
+	cfg := filepath.Join(t.TempDir(), "config.json")
+	o := f.options()
+	o.Config = cfg
+	if err := f.run(t, o); err != nil {
+		t.Fatalf("setup: %v\n%s", err, f.out)
+	}
+	o.Undo = true
+	if err := f.run(t, o); err != nil {
+		t.Fatalf("undo: %v\n%s", err, f.out)
+	}
+	if got := readFile(t, cfg); got != autoStarter {
+		t.Errorf("undo changed the starter config: %q", got)
+	}
+}

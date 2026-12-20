@@ -48,7 +48,8 @@ type Options struct {
 	// get it as --state-dir.
 	StateDir string
 	// Config is the codex-router config the units load; empty lets them
-	// use their default.
+	// use their default. A missing file at a non-empty path gets a starter
+	// enabling auto routing.
 	Config string
 	// Bin is the codex-router binary the units run.
 	Bin string
@@ -151,12 +152,22 @@ func (r runner) install(ctx context.Context) error {
 			r.printf("dry run: would install %s\n", u.Path)
 		}
 		r.printf("dry run: would write %s\n", r.pluginEnvPath())
+		if r.o.Config != "" {
+			if _, err := os.Lstat(r.o.Config); errors.Is(err, fs.ErrNotExist) {
+				r.printf("dry run: would write %s (routingEngine auto)\n", r.o.Config)
+			}
+		}
 		return nil
 	}
 	if err := r.writeState(port, token); err != nil {
 		return err
 	}
 	r.printf("stored port %d and the token in %s\n", port, r.dir)
+	if wrote, err := r.writeAutoStarter(); err != nil {
+		return err
+	} else if wrote {
+		r.printf("wrote %s (routingEngine auto)\n", r.o.Config)
+	}
 	if err := r.o.Service.Install(ctx, spec); err != nil {
 		return err
 	}
@@ -175,6 +186,41 @@ func (r runner) install(ctx context.Context) error {
 	r.printf("Codex home %s now uses the router at %s:%d. Threads already running keep their\n"+
 		"provider until /new or a Codex restart; new threads use the router.\n", r.o.Home.Name, proxy.LoopbackHost, port)
 	return nil
+}
+
+const autoStarterConfig = "{\"routingEngine\":\"auto\"}\n"
+
+// writeAutoStarter gives a new router config an Auto-routing starter. An
+// existing file is left alone, and a race to create it loses cleanly.
+func (r runner) writeAutoStarter() (bool, error) {
+	if r.o.Config == "" {
+		return false, nil
+	}
+	if _, err := os.Lstat(r.o.Config); err == nil {
+		return false, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("setup: %s: %w", r.o.Config, err)
+	}
+	dir := filepath.Dir(r.o.Config)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return false, fmt.Errorf("setup: create %s: %w", dir, err)
+	}
+	f, err := os.OpenFile(r.o.Config, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("setup: write %s: %w", r.o.Config, err)
+	}
+	_, werr := f.WriteString(autoStarterConfig)
+	cerr := f.Close()
+	if werr != nil {
+		return false, fmt.Errorf("setup: write %s: %w", r.o.Config, werr)
+	}
+	if cerr != nil {
+		return false, fmt.Errorf("setup: write %s: %w", r.o.Config, cerr)
+	}
+	return true, nil
 }
 
 func (r runner) undo(ctx context.Context) error {
