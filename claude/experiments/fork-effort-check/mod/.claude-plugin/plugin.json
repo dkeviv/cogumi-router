@@ -1,0 +1,1 @@
+{"name":"fork-probe","version":"0.0.0","description":"Research probe: runs $.model.fork on /fp and sets the effort of each turn.step from PROBE_EFFORTS. Not shipped."}

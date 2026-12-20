@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 374" width="840" height="374" role="img" aria-labelledby="title desc">
+  <title id="title">Cache writes cost more than 80% of the total for two turns in each tuned session</title>
+  <desc id="desc">Stage 4, turns 40 and 41. In the two tuned sessions, writes cost $4.05 of $4.84 and $3.72 of $4.31. The other three sessions cost $0.43 to $1.04 each for these turns.</desc>
+  <style>
+    text { font: 16px system-ui, sans-serif; fill: #172033 }
+    .title { font-size: 21px; font-weight: 650 }
+    .note { font-size: 14px; fill: #475569 }
+    .amount { font-weight: 650; font-variant-numeric: tabular-nums }
+    .paper { fill: #ffffff }
+    .write { fill: #047857 }
+    .rest { fill: #64748b }
+    .grid { stroke: #d5dde6 }
+    .label { font-weight: 600; fill: #ffffff }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f1f5f9 }
+      .note { fill: #cbd5e1 }
+      .paper { fill: #101827 }
+      .write { fill: #5eead4 }
+      .rest { fill: #94a3b8 }
+      .grid { stroke: #354359 }
+      .label { fill: #101827 }
+    }
+  </style>
+  <rect class="paper" width="840" height="374" rx="12"/>
+  <text class="title" x="24" y="34">In both tuned trials, cache writes cost over 80% of turns 40 and 41</text>
+  <text class="note" x="24" y="60">Stage 4  /  Turns 40 and 41 only  /  One session per configuration  /  USD at list prices</text>
+  <rect class="write" x="178" y="78" width="16" height="16" rx="2"/>
+  <text x="202" y="92">Cache writes</text>
+  <rect class="rest" x="358" y="78" width="16" height="16" rx="2"/>
+  <text x="382" y="92">Other model costs</text>
+  <path class="grid" d="M178 108v204"/>
+  <text class="note" x="178" y="331" text-anchor="middle">$0</text>
+  <path class="grid" d="M290 108v204"/>
+  <text class="note" x="290" y="331" text-anchor="middle">$1</text>
+  <path class="grid" d="M402 108v204"/>
+  <text class="note" x="402" y="331" text-anchor="middle">$2</text>
+  <path class="grid" d="M514 108v204"/>
+  <text class="note" x="514" y="331" text-anchor="middle">$3</text>
+  <path class="grid" d="M626 108v204"/>
+  <text class="note" x="626" y="331" text-anchor="middle">$4</text>
+  <path class="grid" d="M738 108v204"/>
+  <text class="note" x="738" y="331" text-anchor="middle">$5</text>
+  <g transform="translate(0 113)">
+    <text x="24" y="19">Router 1.41.0</text>
+    <rect class="write" x="178" width="453.72" height="27"/>
+    <rect class="rest" x="631.72" width="88.59" height="27"/>
+    <text class="label" x="190" y="19">$4.05 in writes</text>
+    <text class="amount" x="730.32" y="19">$4.84</text>
+  </g>
+  <g transform="translate(0 155)">
+    <text x="24" y="19">Router 1.42.0</text>
+    <rect class="write" x="178" width="416.97" height="27"/>
+    <rect class="rest" x="594.97" width="65.94" height="27"/>
+    <text class="label" x="190" y="19">$3.72 in writes</text>
+    <text class="amount" x="670.91" y="19">$4.31</text>
+  </g>
+  <g transform="translate(0 197)">
+    <text x="24" y="19">Fixed Opus</text>
+    <rect class="write" x="178" width="16.90" height="27"/>
+    <rect class="rest" x="194.90" width="99.07" height="27"/>
+    <text class="amount" x="303.98" y="19">$1.04</text>
+  </g>
+  <g transform="translate(0 239)">
+    <text x="24" y="19">Fixed Sonnet</text>
+    <rect class="write" x="178" width="13.29" height="27"/>
+    <rect class="rest" x="191.29" width="73.99" height="27"/>
+    <text class="amount" x="275.28" y="19">$0.78</text>
+  </g>
+  <g transform="translate(0 281)">
+    <text x="24" y="19">Adaptive Sonnet</text>
+    <rect class="write" x="178" width="9.85" height="27"/>
+    <rect class="rest" x="187.85" width="37.80" height="27"/>
+    <text class="amount" x="235.64" y="19">$0.43</text>
+  </g>
+  <text class="note" x="24" y="359">The total includes all writes on both turns. The cost of the model change alone is unknown.</text>
+</svg>

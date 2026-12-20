@@ -1,0 +1,45 @@
+{
+  "name": "router",
+  "displayName": "Router",
+  "version": "2.0.0",
+  "description": "Native model and effort routing within your provider. Anthropic, DeepSeek, z.ai, MiniMax, MiMo and Kimi defaults, custom provider profiles, classifier advice and one model per subagent.",
+  "author": {
+    "name": "Alexei Ledenev",
+    "url": "https://github.com/alexei-led"
+  },
+  "repository": "https://github.com/alexei-led/claude-router",
+  "license": "MIT",
+  "keywords": ["router", "jev", "typesafe", "clef", "cloudflare", "openai", "valar", "ollama", "effort", "mods"],
+  "userConfig": {
+    "typesafe_api_key": {
+      "type": "string",
+      "title": "Jev API key (typesafe.ai)",
+      "description": "Jev API key from typesafe.ai. Used when the classifier is Jev; without its key the current model is kept.",
+      "sensitive": true
+    },
+    "cloudflare_api_token": {
+      "type": "string",
+      "title": "Cloudflare API token (Clef 2, Clef Flash, Clef Omni)",
+      "description": "Workers AI token for the Clef 2, Clef Flash and Clef Omni classifiers. Scope it to Workers AI only.",
+      "sensitive": true
+    },
+    "cloudflare_account_id": {
+      "type": "string",
+      "title": "Cloudflare account ID (Clef 2, Clef Flash, Clef Omni)",
+      "description": "The Cloudflare account that runs Workers AI. Not a secret."
+    },
+    "openai_api_key": {
+      "type": "string",
+      "title": "OpenAI API key (OpenAI classifier)",
+      "description": "OpenAI API key for the gpt-6-luna classifier. Used only when the classifier is OpenAI; the bounded prompt text then goes to OpenAI. Ollama needs no key.",
+      "sensitive": true
+    },
+    "valar_api_key": {
+      "type": "string",
+      "title": "Valar API key (Joey and Elephant)",
+      "description": "Valar API key with Decisions access. When Valar Joey or Valar Elephant is selected, bounded prompt text goes to api.valarhq.ai.",
+      "sensitive": true
+    }
+  },
+  "types": "./types/index.d.ts"
+}

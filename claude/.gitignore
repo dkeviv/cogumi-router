@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build output (npm pack)
+*.tgz
+
+# Secrets
+.env
+
+# Local agent state
+.claude/settings.local.json
+.pi/
+.review/
+# revmux keeps its review archive here; the project profile is versioned.
+.revmux/*
+!.revmux/profile.md
+
+# OS
+.DS_Store

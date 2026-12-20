@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "status": "design-only-not-authorized",
+  "seed": "adaptive-139-synthetic-v1",
+  "tasks": [
+    {
+      "id": "T01",
+      "scenario": "Add strict validation to a JSON config loader; reject unknown keys.",
+      "acceptance": "Valid fixture loads; unknown and wrong-type keys reject."
+    },
+    {
+      "id": "T02",
+      "scenario": "Fix an off-by-one date range in a calendar utility.",
+      "acceptance": "Boundary, month-end and leap-day fixtures pass."
+    },
+    {
+      "id": "T03",
+      "scenario": "Add retry-after parsing for seconds and HTTP dates.",
+      "acceptance": "Valid values parse; malformed and negative values reject."
+    },
+    {
+      "id": "T04",
+      "scenario": "Repair a shell script that mishandles spaces in paths.",
+      "acceptance": "Paths with spaces work; no unintended files are created."
+    },
+    {
+      "id": "T05",
+      "scenario": "Refactor duplicate status formatting into one helper without output changes.",
+      "acceptance": "Golden output identical; focused tests pass."
+    },
+    {
+      "id": "T06",
+      "scenario": "Add a bounded parser for malformed user-supplied CSV rows.",
+      "acceptance": "Valid rows parse; invalid rows report errors without crash."
+    },
+    {
+      "id": "T07",
+      "scenario": "Fix a cache invalidation bug after updating a record.",
+      "acceptance": "Updated value is returned; unrelated entries remain cached."
+    },
+    {
+      "id": "T08",
+      "scenario": "Add a CLI option with validation and help text.",
+      "acceptance": "Valid option works; invalid value exits nonzero and help documents it."
+    },
+    {
+      "id": "T09",
+      "scenario": "Resolve a concurrency race in a local queue implementation.",
+      "acceptance": "Deterministic interleaving fixture has no lost or duplicate items."
+    },
+    {
+      "id": "T10",
+      "scenario": "Update an API client to handle a documented 429 response.",
+      "acceptance": "Fixture validates bounded retry behavior and terminal error."
+    },
+    {
+      "id": "T11",
+      "scenario": "Correct an authorization check that accepts a neighboring resource ID.",
+      "acceptance": "Owner allowed; other and malformed IDs denied."
+    },
+    {
+      "id": "T12",
+      "scenario": "Document a migration procedure and add a link check.",
+      "acceptance": "Required steps present; links resolve within fixture."
+    }
+  ],
+  "arms": [
+    "fixed-efficient",
+    "fixed-capable",
+    "baseline-auto",
+    "candidate"
+  ],
+  "randomization": "For each task, sort arms by SHA-256(seed + ':' + taskId + ':' + arm); record order before execution.",
+  "caps": {
+    "attemptsPerArm": 2,
+    "minutesPerArm": 30,
+    "totalArmRuns": 48,
+    "tokensPerAttempt": {
+      "input": 2000,
+      "output": 1000
+    },
+    "catalogExample": {
+      "currency": "USD per million tokens",
+      "rates": {
+        "efficient": {
+          "input": 0.15,
+          "output": 0.6
+        },
+        "capable": {
+          "input": 3,
+          "output": 15
+        },
+        "autoMax": {
+          "input": 3,
+          "output": 15
+        }
+      },
+      "cacheWriteUpperBoundPerAttemptUsd": 0.06
+    }
+  },
+  "spendCeiling": {
+    "method": "Computed from caps.totalArmRuns, caps.attemptsPerArm, caps.tokensPerAttempt, maximum catalogExample rates and cacheWriteUpperBoundPerAttemptUsd; includes 20% contingency.",
+    "usd": 9.34,
+    "executionAllowed": false,
+    "unknownPriceBlocks": true,
+    "note": "Illustrative synthetic ceiling only. Any unknown/unpriced route blocks execution; replace example rates with approved catalog and operator-set ceiling before approval."
+  },
+  "scoring": "Independent hidden acceptance checks; missing runs are not measured. Count paired pass/fail flips by task versus baseline Auto and each control.",
+  "providerCalls": 0
+}

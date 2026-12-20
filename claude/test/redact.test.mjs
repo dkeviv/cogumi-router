@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildRequest } from '../lib/classifier-apis.mjs';
+import { loadConfig } from '../lib/config.mjs';
+import { CLIP_MARKER, clip } from '../lib/facts.mjs';
+import { redactSecrets } from '../lib/redact.mjs';
+
+for (const [name, token] of [
+  ['an Anthropic token', `sk-ant-api03-${'x'.repeat(90)}`],
+  ['an OpenAI token', `sk-proj-${'x'.repeat(48)}`],
+  ['an OpenAI legacy token', `sk-${'x'.repeat(48)}`],
+  ['a GitHub personal token', `ghp_${'x'.repeat(36)}`],
+  ['a GitHub OAuth token', `gho_${'x'.repeat(36)}`],
+  ['a GitHub fine-grained token', `github_pat_${'x'.repeat(82)}`],
+  ['a GitLab token', `glpat-${'x'.repeat(20)}`],
+  ['a Slack token', `xoxb-${'0'.repeat(10)}-${'0'.repeat(10)}-${'x'.repeat(24)}`],
+  ['an AWS access key ID', `AKIA${'X'.repeat(16)}`],
+  ['a Google API key', `AIza${'x'.repeat(35)}`],
+  ['a GitHub app installation token', `ghs_${'x'.repeat(36)}`],
+  ['a GitHub user-to-server token', `ghu_${'x'.repeat(36)}`],
+  ['a GitHub refresh token', `ghr_${'x'.repeat(36)}`],
+  ['a Stripe live secret key', `sk_live_${'x'.repeat(24)}`],
+  ['a Stripe restricted key', `rk_live_${'x'.repeat(24)}`],
+  ['an npm token', `npm_${'x'.repeat(36)}`],
+  ['an AWS temporary access key ID', `ASIA${'X'.repeat(16)}`],
+  ['a JSON web token', `eyJ${'x'.repeat(20)}.eyJ${'y'.repeat(20)}.${'z'.repeat(20)}`],
+]) {
+  test(`redacts ${name} without consuming punctuation`, () => {
+    assert.equal(redactSecrets(`Check (${token}), then retry.`), 'Check ([redacted]), then retry.');
+  });
+}
+
+for (const [input, expected] of [
+  ['Authorization: Basic fake-fixture\r\nAccept: text/plain', 'Authorization: [redacted]\r\nAccept: text/plain'],
+  ['{"Authorization": "Basic dXNlcjpwYXNz"}', '{"Authorization": [redacted]'],
+  ["{'Authorization': 'Token abc'}", "{'Authorization': [redacted]"],
+  ["headers: { Authorization: 'Basic ' + btoa('user:fake-value') }", 'headers: { Authorization: [redacted]'],
+  ['Authorization: "Bearer " + fakeToken', 'Authorization: [redacted]'],
+  ['Try "Bearer fake-fixture-value==".', 'Try "Bearer [redacted]".'],
+  ['Try Bearer fake-example-000.', 'Try Bearer [redacted].'],
+  ['Try Bearer head..fake-fixture.payload.tag.', 'Try Bearer [redacted].'],
+  ['- POSTGRES_PASSWORD=fake-value', '- POSTGRES_PASSWORD=[redacted]'],
+  ["* 'clientSecret': 'abc'", "* 'clientSecret': [redacted]"],
+  ['"api_key": "abc"', '"api_key": [redacted]'],
+  ['const API_KEY = "abc"', 'const API_KEY = [redacted]'],
+  ['let ACCESS_TOKEN = "abc"', 'let ACCESS_TOKEN = [redacted]'],
+  ['var CLIENT_SECRET = "abc"', 'var CLIENT_SECRET = [redacted]'],
+  ['ENV API_KEY=abc', 'ENV API_KEY=[redacted]'],
+  ['apiKey: abc', 'apiKey: [redacted]'],
+  ['db.password=abc', 'db.password=[redacted]'],
+  ['db-password=abc', 'db-password=[redacted]'],
+  ['Password: reset emails fail', 'Password: [redacted]'],
+  ['APIKEY=abc', 'APIKEY=[redacted]'],
+  ['authtoken=abc', 'authtoken=[redacted]'],
+  ['clientsecret: abc', 'clientsecret: [redacted]'],
+  ['dbpassword=abc', 'dbpassword=[redacted]'],
+  ['apikey: abc', 'apikey: [redacted]'],
+  ['secretkey=abc', 'secretkey=[redacted]'],
+  ['privatekey=abc', 'privatekey=[redacted]'],
+  ['accesskey=abc', 'accesskey=[redacted]'],
+  ['myapikey=abc', 'myapikey=[redacted]'],
+  ['dbaccesskey: abc', 'dbaccesskey: [redacted]'],
+  ['appsecretkey=abc', 'appsecretkey=[redacted]'],
+  ['sshprivatekey=abc', 'sshprivatekey=[redacted]'],
+  ['export EXAMPLE_KEY="not a real key"', 'export EXAMPLE_KEY=[redacted]'],
+  ['  example_Token: nope', '  example_Token: [redacted]'],
+  ['EXAMPLE_SECRET=nope', 'EXAMPLE_SECRET=[redacted]'],
+  ['PASSWORD=nope', 'PASSWORD=[redacted]'],
+  ['EXAMPLE_CREDENTIALS: nope', 'EXAMPLE_CREDENTIALS: [redacted]'],
+  ['DB_PASSWD=nope', 'DB_PASSWD=[redacted]'],
+  ['Connect to postgres://app:fake-pass@db:5432/app now', 'Connect to postgres://app:[redacted]@db:5432/app now'],
+  ['git clone https://user:fake-token@example.test/r.git', 'git clone https://user:[redacted]@example.test/r.git'],
+]) {
+  test(`redacts the value in ${expected.replace('[redacted]', '…')}`, () => {
+    assert.equal(redactSecrets(input), expected);
+  });
+}
+
+const begin = '-----BEGIN OPENSSH PRIVATE KEY-----';
+const end = '-----END OPENSSH PRIVATE KEY-----';
+
+test('redacts a complete private key block and leaves the next line', () => {
+  assert.equal(redactSecrets(`First\n${begin}\nnot a key\n${end}\nNext`), 'First\n[redacted]\nNext');
+});
+
+test('redacts a PGP private key block through its matching END label', () => {
+  const label = 'PGP PRIVATE KEY';
+  const begin = `-----BEGIN ${label} BLOCK-----`;
+  const end = `-----END ${label} BLOCK-----`;
+  assert.equal(redactSecrets(`${begin}\nnot a key\n-----END ${label}-----\n${end}\nNext`), '[redacted]\nNext');
+});
+
+test('redacts a private key block cut by clip without losing the unrelated tail', () => {
+  const clipped = clip(`First\n${begin}\n${'x'.repeat(200)}\n${end}\n${'z'.repeat(200)}\nNext`, 110);
+  const tail = clipped.slice(clipped.indexOf(CLIP_MARKER));
+  assert.equal(redactSecrets(clipped), `First\n[redacted]${tail}`);
+});
+
+test('redacts both sides of a clipped private key block when its end is visible', () => {
+  const clipped = clip(`First\n${begin}\n${'x'.repeat(200)}\n${end}\nNext`, 110);
+  assert.equal(redactSecrets(clipped), 'First\n[redacted]\nNext');
+});
+
+test('redacts an unterminated private key block to the end of the text', () => {
+  assert.equal(redactSecrets(`First\n${begin}\nnot a key`), 'First\n[redacted]');
+});
+
+test('leaves ordinary words, hashes, UUIDs, base64 image names, and short prefix examples alone', () => {
+  const text = [
+    'Change the password before sharing.',
+    'the bearer of bad news',
+    'a Bearer token header',
+    'Try Bearer fake-example-00.',
+    'monkey: primate',
+    'Turkey: country',
+    'turkey: bird',
+    'monkey=primate',
+    'turkey=bird',
+    'hotkey: Ctrl+X',
+    'keyboard: unplugged',
+    'Key: press Enter',
+    'key: value',
+    '{"api_key":"not retained as a NAME line"}',
+    '452f429090abcdef12345678901234567890abcd',
+    '123e4567-e89b-12d3-a456-426614174000',
+    'aW1hZ2UtbmFtZS5wbmc=.png',
+    'sk-short ghp_short gho_short github_pat_short glpat-short xoxb-short AKIAshort AIzashort',
+    'ghs_short sk_live_short npm_short ASIAshort eyJshort.eyJshort.x',
+    'postgres://localhost:5432/app https://example.test:8443/path user@example.test',
+    'PWD=/home/me',
+  ].join('\n');
+  assert.equal(redactSecrets(text), text);
+});
+
+test('classifier requests still redact when an older config omits the setting', () => {
+  const config = loadConfig();
+  const { recentTurns, maxTextChars } = config.context;
+  const body = buildRequest({ ...config, context: { recentTurns, maxTextChars } }, 'API_KEY=fake-value', []);
+  assert.equal(body.state.currentRequest.text, 'API_KEY=[redacted]');
+});

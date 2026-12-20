@@ -22,3 +22,9 @@ dist/
 *.log
 .cache/
 .superpowers/
+
+# The Claude Code adapter ships tracked plugin skills and test fixtures under .claude/.
+!claude/.claude/
+!claude/.claude/**
+!claude/experiments/mod-router/spawn-probe/cwd/
+!claude/experiments/mod-router/spawn-probe/cwd/**

@@ -1,0 +1,46 @@
+[
+  {
+    "key": "04115cb3e151",
+    "text": "The reviewer found a security issue; investigate it.",
+    "expectedPhase": "reason"
+  },
+  {
+    "key": "023212d1fd4f",
+    "text": "Approval received; proceed with the proposed change.",
+    "expectedPhase": "produce"
+  },
+  {
+    "key": "b16b36bff6d0",
+    "text": "The referenced brief is missing.",
+    "expectedPhase": "uncertain"
+  },
+  {
+    "key": "298006194a28",
+    "text": "The code is verified; now update the README.",
+    "expectedPhase": "produce"
+  },
+  {
+    "key": "880c86f10f47",
+    "text": "Review this PR and list findings only.",
+    "expectedPhase": "reason"
+  },
+  {
+    "key": "e0617decce8a",
+    "text": "Write a migration plan.",
+    "expectedPhase": "reason"
+  },
+  {
+    "key": "7e9b59e5e4a7",
+    "text": "Test this patch and fix failures.",
+    "expectedPhase": "produce"
+  },
+  {
+    "key": "5a8682efe10b",
+    "text": "Approved.",
+    "expectedPhase": "uncertain"
+  },
+  {
+    "key": "79cde43c875e",
+    "text": "Deploy it."
+  }
+]

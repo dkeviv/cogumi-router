@@ -1,0 +1,162 @@
+[
+  {
+    "key": "5c2726ee7782",
+    "text": "CI failed after step 3."
+  },
+  {
+    "key": "ac94486a7b83",
+    "text": "Build failed on commit 8f31."
+  },
+  {
+    "key": "e364719d99be",
+    "text": "Test suite failed: 4 failures."
+  },
+  {
+    "key": "0ab1cf3cc9a5",
+    "text": "La compilación falló después del paso 3."
+  },
+  {
+    "key": "bfe7322bb063",
+    "text": "Migration exited with status 1."
+  },
+  {
+    "key": "3bc24c79d369",
+    "text": "Lint job failed in the pipeline."
+  },
+  {
+    "key": "281846caa254",
+    "text": "Package build failed after compilation."
+  },
+  {
+    "key": "b179ea3bcacc",
+    "text": "Service returned HTTP 503 after restart."
+  },
+  {
+    "key": "08a38a0bed32",
+    "text": "Le test d’intégration a échoué."
+  },
+  {
+    "key": "886d3036f362",
+    "text": "A timeout occurred in the suite."
+  },
+  {
+    "key": "41a39f742d15",
+    "text": "The release workflow failed at signing."
+  },
+  {
+    "key": "ad71406c65a0",
+    "text": "The type-check job failed."
+  },
+  {
+    "key": "0d8130c5ad62",
+    "text": "Container startup failed with exit code 1."
+  },
+  {
+    "key": "76624f56afb4",
+    "text": "The upload step failed with a network error."
+  },
+  {
+    "key": "b633016eff4b",
+    "text": "The application crashed during startup."
+  },
+  {
+    "key": "9b4d1d60a785",
+    "text": "The regression test failed on CI."
+  },
+  {
+    "key": "af647bf70bad",
+    "text": "The staging deploy failed its health check."
+  },
+  {
+    "key": "bd06cef85715",
+    "text": "The dependency audit job failed."
+  },
+  {
+    "key": "c86dd4b82100",
+    "text": "The formatter check failed on two files."
+  },
+  {
+    "key": "457eeb21411a",
+    "text": "The smoke test returned a nonzero exit code."
+  },
+  {
+    "key": "e7ac73fdecae",
+    "text": "What was the exit status? Answer with the status only."
+  },
+  {
+    "key": "9ecf58ea65d6",
+    "text": "¿Pasó la validación? Responde sí o no."
+  },
+  {
+    "key": "80b9cbe2d45e",
+    "text": "Résume le résultat du lint, sans diagnostic."
+  },
+  {
+    "key": "c070ba2233bc",
+    "text": "テスト結果を報告してください。"
+  },
+  {
+    "key": "3b683026927b",
+    "text": "Commit the approved patch."
+  },
+  {
+    "key": "59a1eb500209",
+    "text": "Please tell me whether the named build passed."
+  },
+  {
+    "key": "ad6d50377ad4",
+    "text": "Lance les tests indiqués et donne le résultat."
+  },
+  {
+    "key": "6f70117bf770",
+    "text": "State whether the health check succeeded; no troubleshooting."
+  },
+  {
+    "key": "47853e159c86",
+    "text": "指定された確認コマンドを実行して結果を伝えてください。"
+  },
+  {
+    "key": "da600af0842c",
+    "text": "What does the timeout check report?"
+  },
+  {
+    "key": "3f43e35e936f",
+    "text": "Report the release workflow status without retrying."
+  },
+  {
+    "key": "13efabf2d9d6",
+    "text": "Run the type checker and return its status only."
+  },
+  {
+    "key": "b97faac5b01f",
+    "text": "Indica si la comprobación de inicio pasó."
+  },
+  {
+    "key": "34aec7511226",
+    "text": "Was the upload step successful? Do not investigate."
+  },
+  {
+    "key": "de625f914301",
+    "text": "Give me the startup check result, nothing else."
+  },
+  {
+    "key": "d0502c93f80d",
+    "text": "Corre la prueba de regresión indicada y dime si pasó."
+  },
+  {
+    "key": "546a51f25eb9",
+    "text": "Did staging pass its health check? No repair."
+  },
+  {
+    "key": "495da41f7392",
+    "text": "Tell me the dependency audit result; do not fix findings."
+  },
+  {
+    "key": "92de0529ce8e",
+    "text": "Formatter check: pass or fail?"
+  },
+  {
+    "key": "65c5985ba7ba",
+    "text": "¿La prueba smoke pasó? Solo informa el resultado."
+  }
+]

@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Staged files only: Biome fixes and checks code, ShellCheck checks shell scripts, Gitleaks scans the diff.
+# TypeScript checks the whole project when code is staged. Pre-push runs all of CI.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+biome=tools/node_modules/.bin/biome
+command -v gitleaks >/dev/null || {
+  echo "pre-commit: gitleaks missing; run 'brew install gitleaks'" >&2
+  exit 1
+}
+
+# `git commit <path>` commits from a temporary index. A fix staged there leaves the old text staged in the real one.
+can_stage=1
+case "$(basename "${GIT_INDEX_FILE:-index}")" in next-index-*) can_stage=0 ;; esac
+
+fix=()
+check=()
+shell_files=()
+while IFS= read -r -d '' f; do
+  case "$f" in
+    *.mjs | *.ts | *.json)
+      # A file with unstaged edits is only checked: staging a fix would also commit the edits left out on purpose.
+      if [ "$can_stage" = 1 ] && git diff --quiet -- "$f"; then fix+=("$f"); else check+=("$f"); fi
+      ;;
+    *.sh | scripts/git-hooks/*) shell_files+=("$f") ;;
+  esac
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+
+if [ "$((${#fix[@]} + ${#check[@]}))" -gt 0 ]; then
+  node scripts/ensure-tools.mjs
+  if [ "${#fix[@]}" -gt 0 ]; then
+    "$biome" check --write --error-on-warnings --no-errors-on-unmatched -- "${fix[@]}"
+    git add -- "${fix[@]}"
+  fi
+  if [ "${#check[@]}" -gt 0 ]; then
+    "$biome" check --error-on-warnings --no-errors-on-unmatched -- "${check[@]}" || {
+      echo "pre-commit: 'npm run format' fixes format and import order; then stage the files again" >&2
+      exit 1
+    }
+  fi
+  npm run --silent typecheck
+fi
+
+# Checked only when shell files are staged, so contributors who never touch
+# them don't need shellcheck installed.
+if [ "${#shell_files[@]}" -gt 0 ]; then
+  command -v shellcheck >/dev/null || {
+    echo "pre-commit: shellcheck missing; run 'brew install shellcheck'" >&2
+    exit 1
+  }
+  shellcheck -- "${shell_files[@]}"
+fi
+
+gitleaks git --pre-commit --staged --redact --verbose --no-banner

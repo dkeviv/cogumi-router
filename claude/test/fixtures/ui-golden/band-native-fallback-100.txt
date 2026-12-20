@@ -1,0 +1,31 @@
+Box flexDirection="column" key="router-band"
+  Box
+    Text color="#e0708a"
+      "▂"
+    Text color="#e0708a"
+      "▄"
+    Text color="#e0708a"
+      "▆"
+    Text color="#e0708a"
+      "█"
+    Text
+      " "
+    Text weight="semibold"
+      "Sonnet 5.5"
+    Text color="warning"
+      " fallback"
+    Text
+      "   "
+    Text dimColor=true
+      "! fallback"
+    Text
+      "   "
+    Text backgroundColor="#2a3040" color="subtle"
+      " balanced "
+    Text
+      "  "
+    Button key="details" label="Router"
+    Box display="none" hover={"display":"flex"} left=64 position="absolute" top=0
+      Button key="band-manual" label="Turn off"
+      Text
+        "                        "

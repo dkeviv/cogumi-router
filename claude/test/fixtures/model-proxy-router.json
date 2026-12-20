@@ -1,0 +1,71 @@
+{
+  "models": {
+    "deepseek": {
+      "id": "deepseek-flash[1m]",
+      "input": 0.3,
+      "output": 1.2,
+      "cacheRead": 0.006,
+      "cache": {
+        "mode": "automatic"
+      },
+      "contextWindow": 1000000,
+      "billing": "credits",
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "strength": 3,
+      "imageInput": true
+    },
+    "claude": {
+      "id": "claude-opus-5-5",
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
+      "contextWindow": 1000000,
+      "billing": "plan",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "strength": 4
+    }
+  },
+  "routes": {
+    "micro": {
+      "model": "deepseek",
+      "effort": "low"
+    },
+    "low": {
+      "model": "deepseek",
+      "effort": "low"
+    },
+    "medium": {
+      "model": "deepseek",
+      "effort": "high"
+    },
+    "high": {
+      "model": "claude",
+      "effort": "xhigh"
+    }
+  },
+  "activityRouting": "off",
+  "subagentRouting": "off",
+  "cache": {
+    "mode": "explicit",
+    "effortScope": "auto",
+    "writeMultiplier": {
+      "5m": 1.25,
+      "1h": 2
+    },
+    "ttlMs": {
+      "5m": 300000,
+      "1h": 3600000
+    },
+    "warmMarginMs": 30000
+  }
+}

@@ -1,0 +1,5 @@
+# Offline phase-clarification evaluation
+
+Frozen stimulus SHA-256: `92a8dd437ff6783deca207284d3b21b73127885417ac04caf19fab9c6b0839d6`. Frozen hidden label SHA-256: `687133810fe456315c50daf6f096c89864dbb8698e466ea7ab96fd0fd682e557`. Challenge SHA-256: `3af7e06770ea850e46a25a66f3bfb22470287146c9a77150245b1260538e1291`. The 20 failure cases are raw outcomes with no action request; the 20 controls explicitly ask only for bounded status/verification/operation. Ambiguous, approval, missing-brief, code-after-verification and review/design cases are in the separate challenge set. Stimulus keys are opaque and shuffled by seeded runner; labels never enter classifier input.
+
+Compare baseline `PHASE_INSTRUCTIONS` with the variant appending: “A failure notification without a specified next action calls for reasoning, not status reporting.” Binary bounded means verify/execute/report; compare false-bounded /20 failures and bounded recall. Gate variant at <=2 false-bounded and bounded recall no more than 10 percentage points below baseline. Missing/malformed answers invalidate an arm (NO-GO); do not impute. Actual classifier responses absent: NOT MEASURED, no-go.

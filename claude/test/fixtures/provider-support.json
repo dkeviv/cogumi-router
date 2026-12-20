@@ -1,0 +1,91 @@
+{
+  "checked": "2026-12-13",
+  "sources": {
+    "deepseek": [
+      "https://api-docs.deepseek.com/quick_start/pricing",
+      "https://api-docs.deepseek.com/guides/thinking_mode",
+      "https://api-docs.deepseek.com/guides/kv_cache"
+    ],
+    "zai": [
+      "https://docs.z.ai/guides/overview/pricing.md",
+      "https://docs.z.ai/guides/llm/glm-5.4.md",
+      "https://docs.z.ai/guides/overview/migrate-to-glm-new.md",
+      "https://docs.z.ai/devpack/latest-model.md"
+    ],
+    "minimax": [
+      "https://platform.minimax.io/docs/guides/pricing-paygo.md",
+      "https://platform.minimax.io/docs/api-reference/text-anthropic-api.md",
+      "https://platform.minimax.io/docs/token-plan/claude-code.md",
+      "https://platform.minimax.io/docs/api-reference/text-prompt-caching"
+    ],
+    "mimo": [
+      "https://mimo.mi.com/docs/en-US/pricing",
+      "https://mimo.mi.com/docs/en-US/api/chat/anthropic-api",
+      "https://mimo.mi.com/docs/quick-start/summary/model"
+    ],
+    "kimi": [
+      "https://platform.kimi.ai/docs/pricing/chat",
+      "https://platform.kimi.ai/docs/api/messages",
+      "https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart"
+    ]
+  },
+  "method": "GLM-5.4 and MiniMax-M4: official model and Claude Code documentation, not live acceptance. M4 omits xhigh because some Claude Code versions normalize it to high. Other models: 2026-10-31 documentation and synthetic checks. Cache observations below are historical (GLM-5.3 and MiniMax-M3.1-Flash), not measurements of their replacements. MiMo has no documented granular effort.",
+  "models": {
+    "deepseek-flash": {
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "imageInput": true
+    },
+    "glm-5.3-flash": {
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "imageInput": true
+    },
+    "glm-5.4": {
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "imageInput": true
+    },
+    "MiniMax-M4": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "imageInput": true
+    },
+    "mimo-v2.6-flash": {
+      "efforts": [],
+      "imageInput": true
+    },
+    "mimo-v2.6-pro": {
+      "efforts": [],
+      "imageInput": true
+    },
+    "kimi-k3.1-pro": {
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "imageInput": true
+    }
+  },
+  "cacheEvidence": {
+    "deepseek": "Repeated low/high requests reported 2688 cache-read tokens out of 2878 total input; first requests at each effort missed. This does not prove a guaranteed TTL or sharing across efforts.",
+    "zai": "All six requests reported cache_read_input_tokens: 0 and omitted cache_creation_input_tokens. Native loopback acceptance confirms Claude Code supplies zero for omitted creation counts. Positive cache hits and TTL remain unverified.",
+    "minimax": "Positive cache-read counters, no separate write premium or verified TTL.",
+    "mimo": "Short raw requests omit both cache counters. Native engine normalization must be checked. No measured hit or TTL guarantee.",
+    "kimi": "Short raw requests report zero cache writes/reads. Default cache-fill input priced at ordinary input rate; top-level 1h cache control is not used by this profile."
+  }
+}
