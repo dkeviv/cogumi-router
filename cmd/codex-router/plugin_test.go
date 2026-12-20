@@ -173,7 +173,7 @@ func TestPluginManifests(t *testing.T) {
 			pluginPath(t, pluginDir, "./"+m[1])
 		}
 	}
-	for _, event := range []string{"SessionStart", "UserPromptSubmit", "Stop"} {
+	for _, event := range []string{"SessionStart", "UserPromptSubmit", "SubagentStart", "Stop"} {
 		if len(byEvent[event]) != 1 {
 			t.Errorf("%s has %d hooks, want 1", event, len(byEvent[event]))
 		}
@@ -334,7 +334,7 @@ func TestPluginHooksReturnFastWithServicesDown(t *testing.T) {
 	}
 	_, byEvent := readHooks(t)
 	t.Run("hooks", func(t *testing.T) {
-		for _, event := range []string{"SessionStart", "UserPromptSubmit", "Stop"} {
+		for _, event := range []string{"SessionStart", "UserPromptSubmit", "SubagentStart", "Stop"} {
 			t.Run(event, func(t *testing.T) {
 				t.Parallel()
 				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)

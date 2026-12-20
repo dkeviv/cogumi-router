@@ -16,8 +16,12 @@ import (
 
 // Input is the subset of the Codex hook stdin the hook reads.
 type Input struct {
-	SessionID string `json:"session_id"`
-	TurnID    string `json:"turn_id"`
+	SessionID     string `json:"session_id"`
+	TurnID        string `json:"turn_id"`
+	HookEventName string `json:"hook_event_name"`
+	AgentID       string `json:"agent_id"`
+	AgentType     string `json:"agent_type"`
+	Model         string `json:"model"`
 }
 
 // Output is the hook's stdout. Only systemMessage is ever set.
@@ -51,6 +55,10 @@ func Run(stdin io.Reader, stdout io.Writer, getenv func(string) string) error {
 	var out Output
 	select {
 	case in := <-inCh:
+		if in.HookEventName == "SubagentStart" {
+			out.SystemMessage = SubagentMessage(in)
+			return json.NewEncoder(stdout).Encode(out)
+		}
 		snapCh := make(chan route.Snapshot, 1)
 		go func() { snapCh <- fetch(getenv, in.SessionID) }()
 		select {
@@ -174,6 +182,23 @@ func Message(s route.Snapshot, in Input) string {
 		msg += "  " + d.Why
 	}
 	return msg
+}
+
+// SubagentMessage names the subagent starting and the model it runs on.
+// Type and id are shown when the hook input carries them; with neither, the
+// line is just the model. It is empty when the input names no subagent at all.
+func SubagentMessage(in Input) string {
+	who := strings.Join(nonEmpty(in.AgentType, in.AgentID), " ")
+	switch {
+	case who != "" && in.Model != "":
+		return "subagent " + who + " · " + in.Model
+	case who != "":
+		return "subagent " + who
+	case in.Model != "":
+		return "subagent · " + in.Model
+	default:
+		return ""
+	}
 }
 
 func nonEmpty(parts ...string) []string {

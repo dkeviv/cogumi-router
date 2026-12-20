@@ -1,5 +1,5 @@
 {
-  "description": "codex-router: start this home's services at session start; a transcript line when the route switches",
+  "description": "codex-router: start this home's services at session start; a transcript line when the route switches or a subagent starts",
   "hooks": {
     "SessionStart": [
       {
@@ -14,6 +14,17 @@
       }
     ],
     "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$PLUGIN_ROOT/scripts/codex-router.sh\" hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
       {
         "hooks": [
           {

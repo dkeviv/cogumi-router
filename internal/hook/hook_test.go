@@ -393,3 +393,69 @@ func TestRunEnvSocketBypassesRegistry(t *testing.T) {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
+
+func TestSubagentMessage(t *testing.T) {
+	tests := []struct {
+		name string
+		in   Input
+		want string
+	}{
+		{"type, id and model", Input{AgentType: "Explore", AgentID: "a1", Model: "gpt-6-luna"}, "subagent Explore a1 · gpt-6-luna"},
+		{"type and model", Input{AgentType: "Explore", Model: "gpt-6-luna"}, "subagent Explore · gpt-6-luna"},
+		{"id and model", Input{AgentID: "a1", Model: "gpt-6-luna"}, "subagent a1 · gpt-6-luna"},
+		{"model only", Input{Model: "gpt-6-luna"}, "subagent · gpt-6-luna"},
+		{"no model", Input{AgentType: "Explore", AgentID: "a1"}, "subagent Explore a1"},
+		{"type only", Input{AgentType: "Explore"}, "subagent Explore"},
+		{"nothing", Input{}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SubagentMessage(tt.in); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunSubagentStart(t *testing.T) {
+	tests := []struct{ name, stdin, want string }{
+		{
+			"type, id and model",
+			`{"hook_event_name":"SubagentStart","session_id":"th","agent_id":"a1","agent_type":"Explore","model":"gpt-6-luna"}`,
+			`{"systemMessage":"subagent Explore a1 · gpt-6-luna"}`,
+		},
+		{"model only", `{"hook_event_name":"SubagentStart","model":"gpt-6-luna"}`, `{"systemMessage":"subagent · gpt-6-luna"}`},
+		{"empty fields", `{"hook_event_name":"SubagentStart"}`, "{}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := runEnv(t, strings.NewReader(tt.stdin), map[string]string{}); got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunSubagentStartNeedsNoEndpoint(t *testing.T) {
+	stdin := `{"hook_event_name":"SubagentStart","session_id":"th","agent_id":"a1","agent_type":"Explore","model":"gpt-6-luna"}`
+	looked := make(chan string, 1)
+	var out bytes.Buffer
+	err := Run(strings.NewReader(stdin), &out, func(k string) string {
+		select {
+		case looked <- k:
+		default:
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.TrimSpace(out.String()), `{"systemMessage":"subagent Explore a1 · gpt-6-luna"}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	select {
+	case k := <-looked:
+		t.Fatalf("SubagentStart read %s, want no endpoint lookup", k)
+	default:
+	}
+}
