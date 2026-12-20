@@ -20,3 +20,5 @@ dist/
 
 # Local logs and temporary files.
 *.log
+.cache/
+.superpowers/
