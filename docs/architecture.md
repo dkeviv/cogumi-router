@@ -251,7 +251,7 @@ Amber boxes move up, blue moves down, grey stays. The input is the classifier's 
 `routingEngine: "auto"` keeps the classifier, policy and the rest of the decision path, but replaces where tier routes come from. `internal/auto.Effective` rebuilds the config on every decision from `allowedModels` and the current catalog:
 
 1. Keep allowed pairs whose model is in the catalog, whose `visibility` is not `"hide"`, and whose declared effort the catalog accepts.
-2. Sort them by capability and then array order. For tiers micro=0, low=1, medium=2, high=3, take the first unused candidate at or above the tier number; if none is left, the strongest unused candidate; once all are used, the strongest pair repeats.
+2. Sort them by capability and then array order. For tiers micro=0, low=1, medium=2, high=3, take the first unused candidate at or above the tier number; if none is left, reuse the strongest candidate so far rather than a weaker unused one, so the ladder never falls in capability; once all are used this repeats the strongest pair.
 3. Replace `routes` with that ladder, make explicit `activities` empty, and drop explicit mode route/activity targets while keeping mode policy patches.
 
 The effective config flows through the existing engine: classifier input, route plan, route cells and previews all use it. The shipped mode/activity preferences apply only when the ladder exactly matches the shipped default ladder. Table mode never enters this path.

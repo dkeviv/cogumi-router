@@ -3,6 +3,7 @@ package appserver
 import (
 	"context"
 	"log/slog"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -212,9 +213,27 @@ func TestSettingsWriterDiscardDropsQueuedWriteAndWantedRoute(t *testing.T) {
 		w.Enqueue("t", luna)
 		wait(api.started, "settings write")
 		w.Enqueue("t", high)
-		w.Discard("t")
+		discarded := make(chan []config.Route, 1)
+		go func() { discarded <- w.Discard("t") }()
+		for { // wait until Discard has stopped new writes, before the send finishes
+			w.mu.Lock()
+			stopped := w.generation["t"] > 0
+			w.mu.Unlock()
+			if stopped {
+				break
+			}
+			runtime.Gosched()
+		}
 		api.release <- struct{}{}
 		wait(api.written, "settings write")
+		select {
+		case got := <-discarded:
+			if !slices.Equal(got, []config.Route{sol, luna}) {
+				t.Errorf("Discard during a send = %+v, want [%+v %+v]", got, sol, luna)
+			}
+		case <-time.After(waitFor):
+			t.Fatal("Discard did not return after the in-flight write finished")
+		}
 		synctest.Wait()
 		w.Resync("t", sol)
 		synctest.Wait()
@@ -295,6 +314,121 @@ func TestSettingsWriterDiscardBeforeAnInFlightWriteSends(t *testing.T) {
 		want := []string{"resume t"}
 		if !slices.Equal(api.calls, want) {
 			t.Errorf("calls = %q, want %q: Discard must cancel a write that has not been sent", api.calls, want)
+		}
+	})
+}
+
+func TestSettingsWriterDiscardReportsSentRoutesOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sol := config.Route{Model: "gpt-6-sol", Effort: config.EffortMedium}
+		api := &fakeAPI{written: make(chan struct{}, 8)}
+		w := NewSettingsWriter(slog.New(slog.DiscardHandler), false)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			w.Run(ctx, api)
+			close(done)
+		}()
+		w.Enqueue("t", sol)
+		select {
+		case <-api.written:
+		case <-time.After(waitFor):
+			t.Fatal("no settings write")
+		}
+		synctest.Wait()
+
+		if got := w.Discard("t"); !slices.Equal(got, []config.Route{sol}) {
+			t.Errorf("Discard after a sent write = %+v, want [%+v]", got, sol)
+		}
+		if got := w.Discard("t"); len(got) != 0 {
+			t.Errorf("second Discard = %+v, want none", got)
+		}
+		cancel()
+		<-done
+
+		w.Enqueue("u", sol)
+		if got := w.Discard("u"); len(got) != 0 {
+			t.Errorf("Discard of a queued, unsent route = %+v, want none", got)
+		}
+	})
+}
+
+func TestSettingsWriterDiscardWaitsForInFlightSend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sol := config.Route{Model: "gpt-6-sol", Effort: config.EffortMedium}
+		luna := config.Route{Model: "gpt-6-luna", Effort: config.EffortLow}
+		api := &gatedAPI{fakeAPI: &fakeAPI{written: make(chan struct{}, 8)}, started: make(chan struct{}), release: make(chan struct{})}
+		w := NewSettingsWriter(slog.New(slog.DiscardHandler), false)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			w.Run(ctx, api)
+			close(done)
+		}()
+		wait := func(c chan struct{}, what string) {
+			t.Helper()
+			select {
+			case <-c:
+			case <-time.After(waitFor):
+				t.Fatal("no " + what)
+			}
+		}
+
+		w.Enqueue("t", sol)
+		wait(api.started, "settings write")
+		api.release <- struct{}{}
+		wait(api.written, "settings write")
+		synctest.Wait()
+		if got := w.Discard("t"); !slices.Equal(got, []config.Route{sol}) {
+			t.Fatalf("Discard after the first write = %+v, want [%+v]", got, sol)
+		}
+
+		w.Enqueue("t", luna)
+		wait(api.started, "settings write")
+		result := make(chan []config.Route, 1)
+		go func() { result <- w.Discard("t") }()
+		api.release <- struct{}{}
+		wait(api.written, "settings write")
+		synctest.Wait()
+		select {
+		case got := <-result:
+			if !slices.Equal(got, []config.Route{luna}) {
+				t.Errorf("Discard during a send = %+v, want [%+v]", got, luna)
+			}
+		case <-time.After(waitFor):
+			t.Fatal("Discard did not return after the in-flight write finished")
+		}
+		synctest.Wait()
+		cancel()
+		<-done
+	})
+}
+
+func TestSettingsWriterRestoreWritesPastTheCurrentRoute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sol := config.Route{Model: "gpt-6-sol", Effort: config.EffortMedium}
+		api := &fakeAPI{written: make(chan struct{}, 8)}
+		w := NewSettingsWriter(slog.New(slog.DiscardHandler), false)
+		w.Reported("t", sol)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			w.Run(ctx, api)
+			close(done)
+		}()
+		w.Restore("t", sol)
+		select {
+		case <-api.written:
+		case <-time.After(waitFor):
+			t.Fatal("no restore write")
+		}
+		synctest.Wait()
+		cancel()
+		<-done
+
+		want := []string{"update t gpt-6-sol/medium"}
+		if !slices.Equal(api.calls, want) {
+			t.Errorf("calls = %q, want %q: Restore must write even when current already matches", api.calls, want)
 		}
 	})
 }

@@ -238,7 +238,6 @@ func (e *Engine) Resumed(threadID string, r config.Route) (resync bool) {
 	}
 	s, resync, manual := e.resumed(threadID, r)
 	if manual {
-		e.discardWrites(threadID)
 		e.persist()
 		e.emitSnapshot(s)
 	}
@@ -268,6 +267,8 @@ func (e *Engine) resumed(threadID string, r config.Route) (s Snapshot, resync, m
 	case i >= 0:
 		th.pending = slices.Clone(th.pending[i+1:])
 		return Snapshot{}, true, false
+	case e.discardedEcho(th, r):
+		return Snapshot{}, false, false
 	case th.manual:
 		th.lastWritten, th.native = r, r
 		return Snapshot{}, false, false
@@ -283,17 +284,43 @@ func (e *Engine) resumed(threadID string, r config.Route) (s Snapshot, resync, m
 // rather than the route the session started on.
 func (e *Engine) pick(th *thread, r config.Route) {
 	e.fence(th)
-	th.discarded = append(th.discarded[:0], th.pending...)
+	sent := e.discardWrites(th.id)
+	restore := false
+	for _, p := range th.pending {
+		if !slices.ContainsFunc(sent, func(s config.Route) bool { return e.sameSetting(s, p) }) {
+			continue
+		}
+		if !slices.ContainsFunc(th.discarded, func(d config.Route) bool { return e.sameSetting(d, p) }) {
+			th.discarded = append(th.discarded, p)
+		}
+		restore = true
+	}
 	th.manual, th.pending, th.lastWritten, th.native = true, nil, r, r
 	th.nativePicked = true
 	e.log.Info("route manual", "thread", th.id, "model", r.Model, "effort", r.Effort)
+	if restore {
+		e.restoreWrite(th.id, r)
+	}
 }
 
 // discardWrites asks a sink that queues settings writes to drop the thread's
-// queued writes after a manual pick. Called outside e.mu.
-func (e *Engine) discardWrites(thread string) {
-	if d, ok := e.sink.(SettingsDiscarder); ok {
-		e.emit(func() { d.DiscardWrites(thread) })
+// queued writes after a manual pick, returning the routes it had already sent
+// that may still echo. Called under e.mu; the optional method must not block.
+func (e *Engine) discardWrites(thread string) []config.Route {
+	d, ok := e.sink.(SettingsDiscarder)
+	if !ok {
+		return nil
+	}
+	var sent []config.Route
+	e.emit(func() { sent = d.DiscardWrites(thread) })
+	return sent
+}
+
+// restoreWrite asks a sink that queues settings writes to write r again after
+// a sent write may have landed on the user's pick. Called under e.mu.
+func (e *Engine) restoreWrite(thread string, r config.Route) {
+	if s, ok := e.sink.(SettingsRestorer); ok {
+		e.emit(func() { s.RestoreWrite(thread, r) })
 	}
 }
 
@@ -432,7 +459,6 @@ func (e *Engine) Decide(ctx context.Context, req *responses.Request, m responses
 
 	st, retried, old, picked := e.begin(th, req, m, e.prefetchProject(th, m))
 	if picked {
-		e.discardWrites(key)
 		e.persist()
 		e.emitSnapshot(e.lockedSnapshot(key))
 	}
@@ -964,7 +990,7 @@ func (e *Engine) finish(st *step, c cell) Decision {
 		}
 		return st.routeIn(c.mode, t, activityFor(t))
 	}
-	if cfg.RoutingEngine == config.RoutingEngineAuto && !auto.IsActiveAllowed(cfg, st.cat, c.route.Model) {
+	if cfg.RoutingEngine == config.RoutingEngineAuto && c.route.Model != "" && !auto.IsActivePair(cfg, st.cat, c.route) {
 		c.route = st.routeIn(c.mode, c.tier, activityFor(c.tier))
 		c.reason = ReasonUnavailable
 	}

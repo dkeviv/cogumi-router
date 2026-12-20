@@ -172,8 +172,11 @@ When `routingEngine` is `"auto"`, build an effective route plan from
 
    - choose the first unused candidate whose capability is at least the tier
      number;
-   - if none exists, choose the highest-capability unused candidate;
-   - if all candidates are already used, repeat the highest-capability pair.
+   - if none exists, reuse the highest-capability candidate so far, rather
+     than a weaker unused one, so the ladder never falls in capability when
+     the capability values have gaps;
+   - if all candidates are already used, this repeats the highest-capability
+     pair.
 
    Tiers are `micro`=0, `low`=1, `medium`=2, `high`=3.
 4. Use the chosen pairs as the effective `routes` map. This preserves the

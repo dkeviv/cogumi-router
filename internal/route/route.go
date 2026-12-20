@@ -252,9 +252,19 @@ type Sink interface {
 
 // SettingsDiscarder is optionally implemented by a Sink that queues settings
 // writes. DiscardWrites drops the writes still queued for a thread after the
-// engine records a manual /model pick; it must not block.
+// engine records a manual /model pick and returns the routes the sink had
+// already sent that may still echo. It runs under the engine lock and must
+// not block or call back into the engine.
 type SettingsDiscarder interface {
-	DiscardWrites(thread string)
+	DiscardWrites(thread string) []config.Route
+}
+
+// SettingsRestorer is optionally implemented by a Sink that queues settings
+// writes. RestoreWrite writes r for thread again after a discarded in-flight
+// write may have landed on the user's pick. It runs under the engine lock and
+// must not block or call back into the engine.
+type SettingsRestorer interface {
+	RestoreWrite(thread string, r config.Route)
 }
 
 // Deps are the engine's boundaries. Home names the Codex home the engine

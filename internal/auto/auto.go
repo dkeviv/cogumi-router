@@ -16,7 +16,6 @@ type Plan struct {
 type candidate struct {
 	route      config.Route
 	capability float64
-	order      int
 }
 
 // Build resolves the active allowed pairs and assigns one to each tier.
@@ -24,14 +23,13 @@ type candidate struct {
 // usable only when its model is active and accepts the declared effort.
 func Build(cfg config.Config, cat catalog.Catalog) (Plan, bool) {
 	candidates := make([]candidate, 0, len(cfg.AllowedModels))
-	for i, m := range cfg.AllowedModels {
+	for _, m := range cfg.AllowedModels {
 		if !cat.Active(m.Model) || !cat.SupportsEffort(m.Model, m.Effort) {
 			continue
 		}
 		candidates = append(candidates, candidate{
 			route:      config.Route{Model: m.Model, Effort: m.Effort},
 			capability: m.Capability,
-			order:      i,
 		})
 	}
 	if len(candidates) == 0 {
@@ -50,47 +48,39 @@ func Build(cfg config.Config, cat catalog.Catalog) (Plan, bool) {
 	return Plan{Routes: routes, Candidates: len(candidates)}, true
 }
 
-// choose selects the smallest unused capability at least min, else the
-// strongest unused pair, else the strongest pair overall. Equal capabilities
-// keep the configured order. The returned index is -1 when the chosen pair was
-// already in use.
+// choose selects the smallest unused candidate at least min. When no unused
+// candidate reaches min, it reuses the strongest candidate overall rather than
+// a weaker unused one, so the ladder never falls in capability when the user's
+// capabilities have gaps. Equal capabilities keep the configured order. The
+// returned index is -1 when the chosen pair was already in use.
 func choose(candidates []candidate, used []bool, min float64) (candidate, int) {
-	best, bestIndex := candidate{}, -1
-	anyUnused := false
+	bestIndex := -1
 	for i, c := range candidates {
 		if used[i] {
 			continue
 		}
-		anyUnused = true
 		if c.capability < min {
 			continue
 		}
-		if bestIndex < 0 || c.capability < best.capability ||
-			(c.capability == best.capability && c.order < best.order) {
-			best, bestIndex = c, i
+		if bestIndex < 0 || c.capability < candidates[bestIndex].capability {
+			bestIndex = i
 		}
 	}
-	if bestIndex < 0 && anyUnused {
-		for i, c := range candidates {
-			if used[i] {
-				continue
-			}
-			if bestIndex < 0 || c.capability > best.capability ||
-				(c.capability == best.capability && c.order < best.order) {
-				best, bestIndex = c, i
-			}
+	if bestIndex >= 0 {
+		return candidates[bestIndex], bestIndex
+	}
+	for i, c := range candidates {
+		if bestIndex < 0 || c.capability > candidates[bestIndex].capability {
+			bestIndex = i
 		}
 	}
 	if bestIndex < 0 {
-		for i, c := range candidates {
-			if bestIndex < 0 || c.capability > best.capability ||
-				(c.capability == best.capability && c.order < best.order) {
-				best, bestIndex = c, i
-			}
-		}
-		return best, -1
+		return candidate{}, -1
 	}
-	return best, bestIndex
+	if used[bestIndex] {
+		return candidates[bestIndex], -1
+	}
+	return candidates[bestIndex], bestIndex
 }
 
 // IsAllowed reports whether model is in the user's allowed model set,
@@ -107,6 +97,14 @@ func IsAllowed(cfg config.Config, model string) bool {
 // IsActiveAllowed reports whether model is both allowed and active in cat.
 func IsActiveAllowed(cfg config.Config, cat catalog.Catalog, model string) bool {
 	return IsAllowed(cfg, model) && cat.Active(model)
+}
+
+// IsActivePair reports whether r is a usable Auto target: its model is
+// allowed by model slug, present and visible in cat, and the catalog accepts
+// the effort. The effort need not be one of the allowed seed pairs, because
+// built-in preferences may change the effort of an allowed model.
+func IsActivePair(cfg config.Config, cat catalog.Catalog, r config.Route) bool {
+	return IsAllowed(cfg, r.Model) && cat.Active(r.Model) && cat.SupportsEffort(r.Model, r.Effort)
 }
 
 // Effective returns the config the engine should use for this decision. Table

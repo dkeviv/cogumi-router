@@ -102,6 +102,8 @@ type recordingSink struct {
 	snaps     []Snapshot
 	snapshots int
 	discards  []string
+	echoes    []config.Route // routes DiscardWrites reports as already sent
+	restores  []config.Route
 	engine    *Engine
 }
 
@@ -121,10 +123,29 @@ func (s *recordingSink) OnSnapshot(snap Snapshot) {
 	s.snaps = append(s.snaps, snap)
 }
 
-func (s *recordingSink) DiscardWrites(thread string) {
+func (s *recordingSink) DiscardWrites(thread string) []config.Route {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.discards = append(s.discards, thread)
+	return slices.Clone(s.echoes)
+}
+
+func (s *recordingSink) RestoreWrite(thread string, r config.Route) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.restores = append(s.restores, r)
+}
+
+func (s *recordingSink) Restores() []config.Route {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.restores)
+}
+
+func (s *recordingSink) SetEchoes(routes ...config.Route) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.echoes = slices.Clone(routes)
 }
 
 func (s *recordingSink) Discarded() []string {
@@ -588,12 +609,16 @@ func TestManualPickDiscardsQueuedSettingsWrites(t *testing.T) {
 	if len(th.pending) != 0 {
 		t.Fatalf("pending writes after pick = %+v, want none", th.pending)
 	}
+	if len(th.discarded) != 0 {
+		t.Fatalf("unsent writes kept as echoes = %+v, want none", th.discarded)
+	}
 }
 
 func TestLateEchoOfDiscardedWriteDoesNotReplacePick(t *testing.T) {
 	h := newHarness(t, testConfig())
 	h.asker.script(answer(tier("low", 0.97)))
 	h.decide(req(medium, userMsg(secretPrompt)), meta("th", "t1"))
+	h.sink.SetEchoes(low) // the writer had already sent the routed write
 
 	picked := config.Route{Model: "gpt-6-sol", Effort: config.EffortLow}
 	h.engine.SettingsUpdated("th", picked)
@@ -601,6 +626,41 @@ func TestLateEchoOfDiscardedWriteDoesNotReplacePick(t *testing.T) {
 
 	if s := h.engine.Snapshot(); s.Mode != ModeManual || s.Baseline != picked {
 		t.Fatalf("late echo replaced the pick: mode %s baseline %+v, want manual %+v", s.Mode, s.Baseline, picked)
+	}
+	if got := h.sink.Restores(); !slices.Equal(got, []config.Route{picked}) {
+		t.Fatalf("restored writes = %+v, want the picked %+v after a sent write", got, picked)
+	}
+}
+
+func TestSecondPickOfAPreviouslyQueuedRouteIsHonored(t *testing.T) {
+	h := newHarness(t, testConfig())
+	h.asker.script(answer(tier("low", 0.97)))
+	h.decide(req(medium, userMsg(secretPrompt)), meta("th", "t1"))
+
+	picked := config.Route{Model: "gpt-6-sol", Effort: config.EffortLow}
+	h.engine.SettingsUpdated("th", picked)
+	// The writer discarded the routed low write before sending it, so no
+	// echo of it exists. A later real pick of that route is a new pick.
+	h.engine.SettingsUpdated("th", low)
+
+	if s := h.engine.Snapshot(); s.Mode != ModeManual || s.Baseline != low {
+		t.Fatalf("second pick: mode %s baseline %+v, want manual %+v", s.Mode, s.Baseline, low)
+	}
+}
+
+func TestLateEchoAfterResumeDoesNotStartManualHold(t *testing.T) {
+	h := newHarness(t, testConfig())
+	h.asker.script(answer(tier("low", 0.97)))
+	h.decide(req(medium, userMsg(secretPrompt)), meta("th", "t1"))
+	h.sink.SetEchoes(low)
+	picked := config.Route{Model: "gpt-6-sol", Effort: config.EffortLow}
+	h.engine.SettingsUpdated("th", picked)
+	h.apply(Command{Op: OpResume, Session: "th"})
+
+	h.engine.SettingsUpdated("th", low)
+
+	if s := h.engine.Snapshot(); s.Mode == ModeManual {
+		t.Fatalf("late echo after resume started a manual hold: %+v", s)
 	}
 }
 

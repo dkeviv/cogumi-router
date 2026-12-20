@@ -268,9 +268,15 @@ func (b *Brain) OnDecision(d route.Decision) {
 }
 
 // DiscardWrites drops queued footer writes after the engine records a
-// manual /model pick.
-func (b *Brain) DiscardWrites(thread string) {
-	b.w.Discard(thread)
+// manual /model pick, and returns the routes already sent that may echo.
+func (b *Brain) DiscardWrites(thread string) []config.Route {
+	return b.w.Discard(thread)
+}
+
+// RestoreWrite writes the picked route again after a discarded in-flight
+// write may have landed on it.
+func (b *Brain) RestoreWrite(thread string, r config.Route) {
+	b.w.Restore(thread, r)
 }
 
 // OnSnapshot passes a thread's snapshot to the control socket.

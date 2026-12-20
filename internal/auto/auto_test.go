@@ -186,6 +186,54 @@ func TestAllowedModelsAreModelLevel(t *testing.T) {
 	}
 }
 
+func TestIsActivePairChecksTheEffort(t *testing.T) {
+	cfg := autoPlanConfig()
+	cat := visiblePlanCatalog(t)
+	if !IsActivePair(cfg, cat, config.Route{Model: "gpt-6-luna", Effort: config.EffortMedium}) {
+		t.Fatal("allowed, visible, supported pair rejected")
+	}
+	if IsActivePair(cfg, cat, config.Route{Model: "gpt-6-luna", Effort: "max"}) {
+		t.Fatal("unsupported effort accepted")
+	}
+	if !IsActivePair(cfg, cat, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortHigh}) {
+		t.Fatal("another supported effort of an allowed model rejected")
+	}
+	cfg.AllowedModels = []config.AllowedModel{{Model: "gpt-6-luna", Effort: config.EffortMedium, Capability: 0}}
+	if IsActivePair(cfg, cat, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortHigh}) {
+		t.Fatal("a model outside allowedModels accepted")
+	}
+}
+
+func TestPlanLadderNeverFallsInCapability(t *testing.T) {
+	cfg := autoPlanConfig()
+	cfg.AllowedModels = []config.AllowedModel{
+		{Model: "gpt-6-luna", Effort: config.EffortLow, Capability: 0},
+		{Model: "gpt-6-luna", Effort: config.EffortHigh, Capability: 1},
+		{Model: "gpt-6.1-terra", Effort: config.EffortMedium, Capability: 1.5},
+		{Model: "gpt-6.2-sol", Effort: config.EffortHigh, Capability: 2.5},
+	}
+	got, ok := Effective(cfg, visiblePlanCatalog(t))
+	if !ok {
+		t.Fatal("no plan")
+	}
+	sol := config.Route{Model: "gpt-6.2-sol", Effort: config.EffortHigh}
+	if got.Routes[config.TierMedium] != sol || got.Routes[config.TierHigh] != sol {
+		t.Fatalf("routes = %+v, want medium and high to keep the strongest pair", got.Routes)
+	}
+	capability := map[config.Route]float64{}
+	for _, m := range cfg.AllowedModels {
+		capability[config.Route{Model: m.Model, Effort: m.Effort}] = m.Capability
+	}
+	prev := -1.0
+	for _, tier := range config.Tiers {
+		cap := capability[got.Routes[tier]]
+		if cap < prev {
+			t.Fatalf("tier %s has capability %v below the previous tier's %v: %+v", tier, cap, prev, got.Routes)
+		}
+		prev = cap
+	}
+}
+
 func TestNoActiveCandidates(t *testing.T) {
 	cat := visiblePlanCatalog(t)
 	for slug, m := range cat.Models {

@@ -205,9 +205,15 @@ func (s *sink) OnDecision(d route.Decision) {
 }
 
 // DiscardWrites drops queued footer writes after the engine records a
-// manual /model pick.
-func (s *sink) DiscardWrites(thread string) {
-	s.writer.Discard(thread)
+// manual /model pick, and returns the routes already sent that may echo.
+func (s *sink) DiscardWrites(thread string) []config.Route {
+	return s.writer.Discard(thread)
+}
+
+// RestoreWrite writes the picked route again after a discarded in-flight
+// write may have landed on it.
+func (s *sink) RestoreWrite(thread string, r config.Route) {
+	s.writer.Restore(thread, r)
 }
 
 func (s *sink) OnSnapshot(snap route.Snapshot) {

@@ -1,10 +1,14 @@
 package route
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/alexei-led/codex-router/internal/catalog"
+	"github.com/alexei-led/codex-router/internal/classifier"
 	"github.com/alexei-led/codex-router/internal/config"
+	"github.com/alexei-led/codex-router/internal/policy"
 )
 
 func autoRouteConfig() config.Config {
@@ -29,8 +33,26 @@ func autoLunaHigh() config.Route {
 	return config.Route{Model: "gpt-6-luna", Effort: config.EffortHigh}
 }
 
+func autoLunaMedium() config.Route {
+	return config.Route{Model: "gpt-6-luna", Effort: config.EffortMedium}
+}
+
 func terraMedium() config.Route {
 	return config.Route{Model: "gpt-6.1-terra", Effort: config.EffortMedium}
+}
+
+func removeEffortInCatalog(t *testing.T, h *harness, slug string, effort config.Effort) {
+	t.Helper()
+	cat := h.cat.Current()
+	m, ok := cat.Models[slug]
+	if !ok {
+		t.Fatalf("model %q not in test catalog", slug)
+	}
+	m.ReasoningLevels = slices.DeleteFunc(m.ReasoningLevels, func(l catalog.ReasoningLevel) bool {
+		return l.Effort == effort
+	})
+	cat.Models[slug] = m
+	h.cat.Set(cat)
 }
 
 func TestAutoRoutesToActivePlan(t *testing.T) {
@@ -148,4 +170,57 @@ func TestAutoLogsActivePlan(t *testing.T) {
 	if strings.Contains(line, secretPrompt) {
 		t.Errorf("route auto log carries request text: %s", line)
 	}
+}
+
+func TestAutoPinKeepsPinnedReason(t *testing.T) {
+	h := newHarness(t, autoRouteConfig())
+	h.apply(Command{Op: OpPin, Session: "th", Tier: config.TierHigh})
+
+	rw, ok := h.decide(req(autoLunaHigh(), userMsg(secretPrompt)), meta("th", "t1"))
+
+	wantRoute(t, rw, ok, config.Route{Model: "gpt-6.2-sol", Effort: config.EffortHigh})
+	if d := h.last(); d.Reason != policy.ReasonPinned || d.Preferred != nil {
+		t.Fatalf("pinned Auto decision = %+v, want reason pinned and no preferred route", d)
+	}
+	if h.asker.Calls() != 0 {
+		t.Fatalf("classifier calls = %d, want 0 during a pinned Auto turn", h.asker.Calls())
+	}
+}
+
+func TestAutoClassifierFailureUpwardFixKeepsReasonFit(t *testing.T) {
+	cfg := autoRouteConfig()
+	cfg.Baseline = config.TierHigh
+	h := newHarness(t, cfg)
+	h.asker.script(fail(classifier.ErrTimeout))
+	r := req(low, userMsg(secretPrompt))
+	r.Bytes = 4 * 250_000
+
+	rw, ok := h.decide(r, meta("th", "t1"))
+
+	wantRoute(t, rw, ok, config.Route{Model: "gpt-6.2-sol", Effort: config.EffortHigh})
+	if d := h.last(); d.Reason != policy.ReasonFit || d.Preferred != nil {
+		t.Fatalf("Auto classifier-failure decision = %+v, want reason fit and no preferred route", d)
+	}
+}
+
+func TestAutoLeavesIncumbentWhoseEffortBecomesUnsupported(t *testing.T) {
+	cfg := autoRouteConfig()
+	cfg.AllowedModels = []config.AllowedModel{
+		{Model: "gpt-6-luna", Effort: config.EffortMedium, Capability: 0},
+		{Model: "gpt-6-luna", Effort: config.EffortHigh, Capability: 1},
+		{Model: "gpt-6.1-terra", Effort: config.EffortMedium, Capability: 2},
+		{Model: "gpt-6.1-terra", Effort: config.EffortHigh, Capability: 2.5},
+		{Model: "gpt-6.2-sol", Effort: config.EffortHigh, Capability: 3},
+	}
+	h := newHarness(t, cfg)
+	h.asker.script(answer(tier(config.TierMedium, 0.99)), answer(tier(config.TierMedium, 0.99)))
+
+	first := meta("th", "t1")
+	rw, ok := h.decide(req(autoLunaHigh(), userMsg(secretPrompt)), first)
+	wantRoute(t, rw, ok, terraMedium())
+
+	removeEffortInCatalog(t, h, "gpt-6.1-terra", config.EffortMedium)
+	rw, ok = h.decide(req(autoLunaHigh(), userMsg(secretPrompt), userMsg("continue")), first)
+
+	wantRoute(t, rw, ok, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortHigh})
 }

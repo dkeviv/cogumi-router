@@ -33,6 +33,12 @@ type SettingsWriter struct {
 	// generation changes on Discard. A write popped before the discard
 	// checks it before sending and will not write the dropped route.
 	generation map[string]uint64
+	// echoes are the routes sent since the last Discard; they may still
+	// produce a settings echo after a manual pick.
+	echoes map[string][]config.Route
+	// gates serialize a thread's send with Discard, so a discard cannot slip
+	// between a write's generation check and its UpdateSettings call.
+	gates map[string]*sync.Mutex
 }
 
 // NewSettingsWriter returns a writer. With resume it resumes each thread
@@ -48,6 +54,8 @@ func NewSettingsWriter(log *slog.Logger, resume bool) *SettingsWriter {
 		wanted:     map[string]config.Route{},
 		resumed:    map[string]bool{},
 		generation: map[string]uint64{},
+		echoes:     map[string][]config.Route{},
+		gates:      map[string]*sync.Mutex{},
 	}
 }
 
@@ -57,6 +65,22 @@ func (w *SettingsWriter) Enqueue(thread string, r config.Route) {
 	w.wanted[thread] = r
 	w.push(thread, r)
 	w.mu.Unlock()
+	w.wakeUp()
+}
+
+// Restore writes r again for thread after a discarded write may have landed
+// on a manual pick. It does not trust current: the app-server's footer may
+// already have been changed to the stale route.
+func (w *SettingsWriter) Restore(thread string, r config.Route) {
+	w.mu.Lock()
+	w.wanted[thread] = r
+	w.current[thread] = config.Route{}
+	w.push(thread, r)
+	w.mu.Unlock()
+	w.wakeUp()
+}
+
+func (w *SettingsWriter) wakeUp() {
 	select {
 	case w.wake <- struct{}{}:
 	default:
@@ -99,15 +123,41 @@ func (w *SettingsWriter) Resync(thread string, current config.Route) {
 }
 
 // Discard drops a thread's queued route and its wanted route, so neither the
-// queue nor a later Resync writes it. A write already in flight is aborted
-// when it has not reached the app-server yet.
-func (w *SettingsWriter) Discard(thread string) {
+// queue nor a later Resync writes it. A write not yet sent is aborted; one
+// already in flight is waited for and included in the returned routes, which
+// may still echo after a manual pick.
+func (w *SettingsWriter) Discard(thread string) []config.Route {
+	// Stop new writes first: bump the generation and drop what is queued, so
+	// a send finishing now cannot be followed by another.
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.generation[thread]++
 	delete(w.queue, thread)
 	w.order = slices.DeleteFunc(w.order, func(t string) bool { return t == thread })
 	delete(w.wanted, thread)
+	w.mu.Unlock()
+
+	// A send already past the generation check is waited for; its route may
+	// still echo after the pick.
+	gate := w.gate(thread)
+	gate.Lock()
+	defer gate.Unlock()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	echoes := slices.Clone(w.echoes[thread])
+	delete(w.echoes, thread)
+	return echoes
+}
+
+// gate returns the mutex that serializes thread's sends with Discard.
+func (w *SettingsWriter) gate(thread string) *sync.Mutex {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	g := w.gates[thread]
+	if g == nil {
+		g = &sync.Mutex{}
+		w.gates[thread] = g
+	}
+	return g
 }
 
 // Forget drops everything known about thread, queued write included.
@@ -119,6 +169,8 @@ func (w *SettingsWriter) Forget(thread string) {
 	delete(w.current, thread)
 	delete(w.wanted, thread)
 	delete(w.resumed, thread)
+	delete(w.generation, thread)
+	delete(w.echoes, thread)
 }
 
 // next pops the oldest queued thread whose route still needs writing.
@@ -171,6 +223,9 @@ func (w *SettingsWriter) write(ctx context.Context, api API, thread string, r co
 			w.log.Warn("appserver-resume-failed", "thread", thread, "err", err)
 		}
 	}
+	gate := w.gate(thread)
+	gate.Lock()
+	defer gate.Unlock()
 	if !w.sameGeneration(thread, generation) {
 		return
 	}
@@ -179,9 +234,8 @@ func (w *SettingsWriter) write(ctx context.Context, api API, thread string, r co
 		return
 	}
 	w.mu.Lock()
-	if w.generation[thread] == generation {
-		w.current[thread] = r
-	}
+	w.current[thread] = r
+	w.echoes[thread] = append(w.echoes[thread], r)
 	w.mu.Unlock()
 	w.log.Info("appserver-settings", "thread", thread, "model", r.Model, "effort", r.Effort)
 }
