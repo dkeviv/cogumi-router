@@ -1,4 +1,5 @@
 import { acceptActivity, acceptPhase } from '../lib/activity.mjs';
+import { allowedModelsSource } from '../lib/allowed-models.mjs';
 import {
   ACTIVITY_CONTRACT,
   advanceDown,
@@ -1011,10 +1012,14 @@ async function modeOf($, router, fallback = /** @type {string | null} */ ('auto'
 async function startMode($, router, model) {
   const listed =
     router.config.routingEngine === 'auto'
-      ? Object.values(router.config.models).some((spec) => isSameModel(spec.id, model))
+      ? Object.values(router.config.models).some((spec) => isSameModel(spec.id, model)) &&
+        allowedModelsSource(router.config, model)
       : cellForModel(router.config, model) !== null;
   const saved = await savedMode($, router);
-  const mode = saved ?? (listed ? 'auto' : 'manual');
+  // The shared cogumi contract: a session model outside allowedModels is
+  // never routed, even when an earlier session saved Auto for this thread.
+  const allowed = allowedModelsSource(router.config, model);
+  const mode = (saved === 'auto' && !allowed ? 'manual' : saved) ?? (listed ? 'auto' : 'manual');
   if (saved !== undefined) router.modes.set(await $.session.id(), mode);
   return mode;
 }

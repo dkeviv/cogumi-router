@@ -48,8 +48,9 @@ You can [change every route](docs/user-guide.md#edit-routes-and-policy). [How ro
 You need a current Claude Code and a key for one [classifier](#classifiers-and-privacy), or a local [Ollama](https://ollama.com) model. If your Claude Code is too old, Router names the version it needs and changes nothing.
 
 ```sh
-claude plugin marketplace add alexei-led/claude-router
-claude plugin install router@alexei-led-claude-router
+git clone https://github.com/dkeviv/cogumi-router
+claude plugin marketplace add ./cogumi-router/claude
+claude plugin install router@cogumi-router
 claude --model claude-haiku-5-5
 ```
 
@@ -60,6 +61,28 @@ claude --model claude-haiku-5-5
 Keep **Table** for predictable routes. To let Router choose the model and effort for this project, run **`/router engine auto`**. Start with **Balanced**. Use `/router mode cost` to favor lower-cost routes or `/router mode quality` to favor stronger models. No other setting is needed. [Upgrading from 1.43?](docs/user-guide.md#upgrading-from-143)
 
 To stop routing, run `/router off`. For the desktop app and VS Code, see [Start a session](docs/user-guide.md#start-a-session).
+
+### cogumi `allowedModels`
+
+This repository also ships the shared cogumi Auto contract. Add an
+`allowedModels` list to your Claude router file and start on the smallest
+active model:
+
+```json
+{
+  "routingEngine": "auto",
+  "allowedModels": [
+    { "model": "haiku", "effort": "medium", "capability": 0 },
+    { "model": "haiku", "effort": "high", "capability": 1 },
+    { "model": "sonnet", "effort": "medium", "capability": 2 },
+    { "model": "opus", "effort": "high", "capability": 3 }
+  ]
+}
+```
+
+The list validates with the same rules as the Codex adapter and seeds this
+plugin's Auto capability ratings; models outside the list cannot be picked.
+See [the shared Auto contract](../docs/cogumi-auto.md).
 
 ## See where your turns went
 

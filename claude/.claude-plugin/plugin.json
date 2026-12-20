@@ -7,7 +7,7 @@
     "name": "Alexei Ledenev",
     "url": "https://github.com/alexei-led"
   },
-  "repository": "https://github.com/alexei-led/claude-router",
+  "repository": "https://github.com/dkeviv/cogumi-router",
   "license": "MIT",
   "keywords": ["router", "jev", "typesafe", "clef", "cloudflare", "openai", "valar", "ollama", "effort", "mods"],
   "userConfig": {

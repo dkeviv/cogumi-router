@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "description": "cogumi Auto allowedModels contract: cases run by the Codex Go config tests and the Claude JS config tests.",
+  "allowedModelsCases": [
+    {
+      "name": "accepts the default ladder",
+      "valid": true,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 0 },
+        { "model": "gpt-6-luna", "effort": "high", "capability": 1 },
+        { "model": "gpt-6.1-terra", "effort": "medium", "capability": 2 },
+        { "model": "gpt-6.2-sol", "effort": "high", "capability": 3 }
+      ]
+    },
+    {
+      "name": "accepts equal capabilities in array order across contiguous models",
+      "valid": true,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "low", "capability": 1 },
+        { "model": "gpt-6-luna", "effort": "high", "capability": 1 },
+        { "model": "gpt-6.1-terra", "effort": "medium", "capability": 1.5 },
+        { "model": "gpt-6.2-sol", "effort": "high", "capability": 2.5 }
+      ]
+    },
+    {
+      "name": "accepts a single pair",
+      "valid": true,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 0 }
+      ]
+    },
+    {
+      "name": "rejects an empty list",
+      "valid": false,
+      "allowedModels": []
+    },
+    {
+      "name": "rejects a duplicate model/effort pair",
+      "valid": false,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 0 },
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 1 }
+      ]
+    },
+    {
+      "name": "rejects a capability decrease",
+      "valid": false,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 2 },
+        { "model": "gpt-6-luna", "effort": "high", "capability": 1 }
+      ]
+    },
+    {
+      "name": "rejects a model split into two blocks",
+      "valid": false,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 0 },
+        { "model": "gpt-6.1-terra", "effort": "medium", "capability": 1 },
+        { "model": "gpt-6-luna", "effort": "high", "capability": 2 }
+      ]
+    },
+    {
+      "name": "rejects a capability above 3",
+      "valid": false,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 3.5 }
+      ]
+    },
+    {
+      "name": "rejects a negative capability",
+      "valid": false,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": -0.5 }
+      ]
+    },
+    {
+      "name": "rejects a capability off the half-step grid",
+      "valid": false,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 0.25 }
+      ]
+    },
+    {
+      "name": "rejects an unknown effort",
+      "valid": false,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "turbo", "capability": 0 }
+      ]
+    },
+    {
+      "name": "rejects an empty model",
+      "valid": false,
+      "allowedModels": [
+        { "model": "", "effort": "medium", "capability": 0 }
+      ]
+    },
+    {
+      "name": "rejects an extra key",
+      "valid": false,
+      "allowedModels": [
+        { "model": "gpt-6-luna", "effort": "medium", "capability": 0, "price": 1 }
+      ]
+    },
+    {
+      "name": "rejects a non-object item",
+      "valid": false,
+      "allowedModels": [1]
+    },
+    {
+      "name": "rejects a non-array value",
+      "valid": false,
+      "allowedModels": { "model": "gpt-6-luna", "effort": "medium", "capability": 0 }
+    }
+  ]
+}

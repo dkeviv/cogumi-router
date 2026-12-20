@@ -128,8 +128,11 @@ never a target.
 If the session's selected model is not in `allowedModels`, the host
 forwards the request in its manual mode without calling a classifier.
 Codex enforces this in `Engine.begin`. Claude enforces it where the
-session decides whether Auto starts (`startMode`) and in the per-request
-eligibility gate (`autoModelAllowed`).
+session decides whether Auto starts (`startMode`), including overriding a
+saved Auto preference for a thread whose model is outside the list. The
+allowed target models themselves are gated by `autoModelAllowed`, which
+excludes every model whose `autoUse` is `never` (what the mapping sets for
+models outside the list).
 
 ### Claude mapping
 

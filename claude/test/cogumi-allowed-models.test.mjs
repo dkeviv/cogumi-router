@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import {
+  allowedModelsSource,
+  aliasFor,
+  applyAllowedModels,
+  validateAllowedModels,
+} from '../lib/allowed-models.mjs';
+import { loadConfig } from '../lib/config.mjs';
+
+const contract = JSON.parse(
+  readFileSync(new URL('../../shared/auto-contract.json', import.meta.url), 'utf8'),
+);
+
+const claudeAllowed = [
+  { model: 'haiku', effort: 'medium', capability: 0 },
+  { model: 'haiku', effort: 'high', capability: 1 },
+  { model: 'sonnet', effort: 'medium', capability: 2 },
+  { model: 'opus', effort: 'high', capability: 3 },
+];
+
+test('the shared allowedModels contract cases agree with the Claude validator', () => {
+  assert.ok(contract.allowedModelsCases.length > 0);
+  for (const item of contract.allowedModelsCases) {
+    test(item.name, () => {
+      if (item.valid) assert.doesNotThrow(() => validateAllowedModels(item.allowedModels));
+      else assert.throws(() => validateAllowedModels(item.allowedModels));
+    });
+  }
+});
+
+test('validateAllowedModels accepts a valid Claude list and copies it', () => {
+  const given = structuredClone(claudeAllowed);
+  const got = validateAllowedModels(given);
+  assert.deepEqual(got, claudeAllowed);
+  assert.notEqual(got, given);
+});
+
+test('applyAllowedModels seeds capability from allowed pairs only', () => {
+  const config = loadConfig();
+  applyAllowedModels(config, claudeAllowed);
+  assert.deepEqual(config.models.haiku.capability, { medium: 0, high: 1 });
+  assert.deepEqual(config.models.sonnet.capability, { medium: 2 });
+  assert.deepEqual(config.models.opus.capability, { high: 3 });
+});
+
+test('applyAllowedModels excludes models outside the list in every mode', () => {
+  const config = loadConfig();
+  applyAllowedModels(config, claudeAllowed);
+  for (const alias of ['fable']) {
+    assert.deepEqual(config.models[alias].autoUse, { cost: 'never', balanced: 'never', quality: 'never' });
+  }
+  assert.equal(config.models.haiku.autoUse, undefined);
+});
+
+test('applyAllowedModels accepts a model id and reports the alias', () => {
+  const config = loadConfig();
+  assert.equal(aliasFor(config, 'claude-haiku-5-5'), 'haiku');
+  assert.equal(aliasFor(config, 'haiku'), 'haiku');
+  assert.equal(aliasFor(config, 'no-such-model'), null);
+  applyAllowedModels(config, [{ model: 'claude-haiku-5-5', effort: 'medium', capability: 0 }]);
+  assert.deepEqual(config.models.haiku.capability, { medium: 0 });
+  assert.deepEqual(config.models.haiku.autoUse, undefined);
+});
+
+test('applyAllowedModels refuses an unknown model', () => {
+  assert.throws(() => applyAllowedModels(loadConfig(), [{ model: 'nope-1', effort: 'medium', capability: 0 }]), {
+    message: /allowedModels\[0\]\.model is not a models key or a model id/,
+  });
+});
+
+test('applyAllowedModels refuses an effort the model does not accept', () => {
+  const config = loadConfig();
+  config.models.haiku.efforts = ['medium'];
+  assert.throws(() => applyAllowedModels(config, [{ model: 'haiku', effort: 'high', capability: 0 }]), {
+    message: /does not accept high/,
+  });
+});
+
+test('allowedModelsSource gates a session model outside the list', () => {
+  const config = loadConfig();
+  assert.equal(allowedModelsSource(config, 'claude-opus-5-5'), true, 'no list: no gate');
+  applyAllowedModels(config, claudeAllowed);
+  assert.equal(allowedModelsSource(config, 'claude-haiku-5-5'), true);
+  assert.equal(allowedModelsSource(config, 'haiku'), true);
+  assert.equal(allowedModelsSource(config, 'claude-sonnet-5-5'), true);
+  assert.equal(allowedModelsSource(config, 'claude-fable-5-2'), false);
+});
+
+test('loadConfig applies allowedModels to auto routing', () => {
+  const config = loadConfig({ userFile: { routingEngine: 'auto', allowedModels: claudeAllowed } });
+  assert.equal(config.routingEngine, 'auto');
+  assert.deepEqual(config.models.haiku.capability, { medium: 0, high: 1 });
+  assert.deepEqual(config.models.fable.autoUse, { cost: 'never', balanced: 'never', quality: 'never' });
+  assert.deepEqual(config.allowedModels, claudeAllowed);
+});
+
+test('loadConfig validates allowedModels in table mode but does not change the models', () => {
+  const base = loadConfig();
+  const config = loadConfig({ userFile: { routingEngine: 'table', allowedModels: claudeAllowed } });
+  assert.deepEqual(config.models, base.models);
+  assert.deepEqual(config.allowedModels, claudeAllowed);
+});
+
+test('loadConfig rejects an invalid allowedModels list', () => {
+  assert.throws(
+    () => loadConfig({ userFile: { routingEngine: 'auto', allowedModels: [{ model: 'haiku', effort: 'high', capability: 4 }] } }),
+    /allowedModels\[0\]\.capability/,
+  );
+});
+
+test('loadConfig rejects a model the router does not know and out-of-order capabilities', () => {
+  assert.throws(
+    () => loadConfig({ userFile: { routingEngine: 'auto', allowedModels: [{ model: 'nope-1', effort: 'medium', capability: 0 }] } }),
+    /not a models key or a model id/,
+  );
+  assert.throws(
+    () =>
+      loadConfig({
+        userFile: {
+          routingEngine: 'auto',
+          allowedModels: [
+            { model: 'haiku', effort: 'medium', capability: 2 },
+            { model: 'haiku', effort: 'high', capability: 1 },
+          ],
+        },
+      }),
+    /allowedModels\[1\]\.capability/,
+  );
+});
+
+test('loadConfig keeps native auto routing when allowedModels is absent', () => {
+  const config = loadConfig({ userFile: { routingEngine: 'auto' } });
+  assert.deepEqual(config.allowedModels, []);
+  assert.equal(config.models.haiku.capability.medium, 0);
+});
+
+test('autoModelAllowed refuses a model outside allowedModels in every routing mode', async () => {
+  const { autoModelAllowed } = await import('../lib/route.mjs');
+  const config = loadConfig({ userFile: { routingEngine: 'auto', allowedModels: claudeAllowed } });
+  assert.equal(autoModelAllowed(config, 'claude-opus-5-5', 'balanced'), true);
+  assert.equal(autoModelAllowed(config, 'haiku', 'balanced'), true);
+  for (const mode of ['cost', 'balanced', 'quality'])
+    assert.equal(autoModelAllowed(config, 'claude-fable-5-2', mode), false);
+});
+
+import { CONFIG, drain, harness, start, step } from './harness.mjs';
+
+const startConfig = JSON.stringify({
+  routingEngine: 'auto',
+  allowedModels: [
+    { model: 'haiku', effort: 'medium', capability: 0 },
+    { model: 'sonnet', effort: 'high', capability: 2 },
+  ],
+});
+
+test('a session on a model outside allowedModels starts manual at session start', async () => {
+  const h = harness();
+  h.files.set(CONFIG, startConfig);
+  h.model('claude-opus-5-5');
+  await start(h);
+  assert.equal(h.view().mode, 'manual');
+});
+
+test('a session on an allowed model starts auto', async () => {
+  const h = harness();
+  h.files.set(CONFIG, startConfig);
+  h.model('claude-haiku-5-5');
+  await start(h);
+  assert.equal(h.view().mode, 'auto');
+});
+
+test('a saved auto mode on a model outside allowedModels starts manual', async () => {
+  const preferences = new Map([['mode:s1', 'auto']]);
+  const h = harness({}, preferences);
+  h.files.set(CONFIG, startConfig);
+  h.model('claude-opus-5-5');
+  await start(h);
+  assert.equal(h.view().mode, 'manual');
+});

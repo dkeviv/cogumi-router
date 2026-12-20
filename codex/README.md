@@ -1,5 +1,7 @@
 # codex-router
 
+> Part of [cogumi-router](../README.md), the two-host project for Codex and Claude Code. This directory is the Codex adapter (Go); the shared Auto contract is in [docs/cogumi-auto.md](../docs/cogumi-auto.md).
+
 [![CI](https://github.com/alexei-led/codex-router/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/alexei-led/codex-router/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/alexei-led/codex-router?sort=semver&display_name=tag)](https://github.com/alexei-led/codex-router/releases)
 [![Go Reference](https://pkg.go.dev/badge/github.com/alexei-led/codex-router.svg)](https://pkg.go.dev/github.com/alexei-led/codex-router)

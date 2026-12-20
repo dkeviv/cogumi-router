@@ -1,0 +1,117 @@
+# The shared cogumi Auto contract
+
+cogumi-router routes model and effort for two hosts with one idea: **start
+on the smallest active model and only move up when the work needs it.**
+This page is the part both hosts share: the `allowedModels` block and what
+it means. Each host has its own configuration reference for everything
+else.
+
+| Host | Implementation | Config reference |
+| --- | --- | --- |
+| Codex CLI | `codex/` (Go, codex-router + Auto) | [codex/docs/configuration.md](../codex/docs/configuration.md#auto-routing) |
+| Claude Code | `claude/` (JavaScript plugin, claude-router 2.0.0) | [claude/docs/configuration.md](../claude/docs/configuration.md) |
+
+## The block
+
+```json
+{
+  "routingEngine": "auto",
+  "allowedModels": [
+    { "model": "gpt-6-luna", "effort": "medium", "capability": 0 },
+    { "model": "gpt-6-luna", "effort": "high", "capability": 1 },
+    { "model": "gpt-6.1-terra", "effort": "medium", "capability": 2 },
+    { "model": "gpt-6.2-sol", "effort": "high", "capability": 3 }
+  ]
+}
+```
+
+`model` is a Codex catalog slug (above) or a Claude Code model id or
+models alias, for example `claude-haiku-5-5` or `haiku`. The rest of the
+block is the same in both hosts:
+
+- `allowedModels` is a non-empty array in Auto mode. It replaces the
+  host's shipped list.
+- Each entry has exactly `model`, `effort`, `capability`.
+- `effort` is one of the efforts the model accepts. Codex:
+  `low`, `medium`, `high`, `xhigh`. Claude Code adds `max`.
+- `capability` rates that exact model/effort pair: a number from 0 to 3
+  in 0.5 steps. It is your rating, not a price.
+- A duplicate `(model, effort)` pair is an error.
+- Entries are sorted by capability, non-decreasing. Equal capabilities
+  keep the array order. All entries for one model must be contiguous.
+- The list is validated in every engine, but only Auto uses it.
+
+The block lives in each host's own router profile: the `codex-router`
+JSON config (see [its configuration reference](../codex/docs/configuration.md#auto-routing))
+and the Claude Code `router.json` (see [Claude configuration](../claude/docs/configuration.md)).
+`shared/auto-contract.json` holds the acceptance cases both hosts' tests
+run against these rules.
+
+## The ladder (Codex reference)
+
+Codex builds its effective `routes` map on every decision from the allowed
+pairs that are active now. Tiers are micro=0, low=1, medium=2, high=3.
+
+1. Sort active candidates by capability, then array order.
+2. For each tier take the first unused candidate whose capability is at
+   least the tier number.
+3. If no unused candidate reaches it, reuse the strongest candidate so
+   far (a higher tier is never weaker).
+4. Once every candidate is used, the strongest pair repeats.
+
+With the four-pair default above the ladder is micro = Luna medium,
+low = Luna high, medium = Terra medium, high = Sol high. If Terra is not
+active, medium and high both use Sol high and micro stays the smallest
+active pair.
+
+## Active candidates
+
+An allowed pair is a target only while the host offers its model and
+accepts its effort.
+
+- **Codex** reads the model catalog on every decision: the slug must be
+  present, its `visibility` must not be `"hide"`, and the effort must be
+  in its reasoning levels. A catalog change applies on the next request.
+- **Claude Code** does not publish a catalog to a plugin. Its model list
+  (`availableModels` in Claude Code settings) and each model's declared
+  `efforts` are the active filter; claude-router's Auto engine checks
+  both on every decision.
+
+## Source-model eligibility
+
+If the session's selected model is not in `allowedModels`, no classifier
+is called and the request is not rewritten.
+
+- Codex checks this before classification in `Engine.begin`.
+- Claude Code checks it when the session's routing mode is decided
+  (`startMode`), including a thread with a saved Auto preference. It also
+  sets `autoUse: never` on models outside the list, so they cannot be
+  target candidates either.
+
+## What differs between the hosts
+
+Only the selection arithmetic is shared as a rule; the engines are not
+the same code.
+
+- **Codex** uses the ladder above with its existing classifier, policy,
+  cache, context and compatibility gates. An incumbent that becomes
+  inactive or disallowed is left for the chosen tier's route in the same
+  decision.
+- **Claude Code** maps `allowedModels` into claude-router's own Auto
+  engine: each allowed model's `capability` is replaced by the allowed
+  effort ratings, and models outside the list get `autoUse: never` in
+  every mode. Auto still picks the cheapest candidate that meets the
+  classified demand; at demand 0 that is the smallest active allowed
+  pair. Existing claude-router capability settings are the alternative
+  when no `allowedModels` list is used.
+
+Everything else each host already does — modes, pins, pause, `/model`
+manual holds, public tables, cache accounting, events, panel — is
+unchanged by this contract.
+
+## Not in this milestone
+
+- Shared runtime code across Go and JavaScript.
+- Codex subagent routing. Codex shows a `SubagentStart` line; Claude Code
+  keeps claude-router's own subagent routing.
+- Cross-provider routing or a synthetic "auto" model in a picker.

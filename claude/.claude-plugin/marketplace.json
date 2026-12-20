@@ -1,17 +1,18 @@
 {
-  "name": "alexei-led-claude-router",
+  "name": "cogumi-router",
   "owner": {
-    "name": "Alexei Ledenev",
-    "url": "https://github.com/alexei-led"
+    "name": "cogumi-router contributors",
+    "url": "https://github.com/dkeviv"
   },
-  "description": "Native model and effort routing for Claude Code",
+  "description": "cogumi-router: model and effort routing for Claude Code",
   "plugins": [
     {
       "name": "router",
       "description": "Provider-aware model and effort routing with Anthropic, DeepSeek, z.ai, MiniMax, MiMo and Kimi defaults, custom profiles, classifier advice and native controls.",
       "source": {
         "source": "github",
-        "repo": "alexei-led/claude-router"
+        "repo": "dkeviv/cogumi-router",
+        "path": "claude"
       }
     }
   ]

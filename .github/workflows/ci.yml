@@ -11,9 +11,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lint:
-    name: Lint
+    name: Lint (Codex)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: codex
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,13 +25,14 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          go-version-file: codex/go.mod
       - name: Install golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # Keep in step with GOLANGCI_LINT_VERSION in the Makefile.
           version: v2.14.0
           install-only: true
+          working-directory: codex
       - name: Check formatting
         run: make fmt-check
       - name: Vet
@@ -36,9 +40,12 @@ jobs:
       - name: Lint
         run: make lint
   vuln:
-    name: Vulnerability check
+    name: Vulnerability check (Codex)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: codex
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,11 +54,11 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          go-version-file: codex/go.mod
       - name: Run govulncheck
         run: make vuln
   test:
-    name: Test (${{ matrix.os }})
+    name: Test Go (Codex, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -60,6 +67,9 @@ jobs:
         os:
           - ubuntu-latest
           - macos-latest
+    defaults:
+      run:
+        working-directory: codex
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,8 +78,26 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          go-version-file: codex/go.mod
       - name: Test with race detector
         run: make test
       - name: Build
         run: make build
+  claude:
+    name: Test Claude Code adapter
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: claude
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.0.0
+        with:
+          node-version: 22
+      - name: Run the Claude router tests
+        run: node --test --test-timeout=8000 test/*.test.mjs experiments/mod-router/scripts/*.test.mjs experiments/cache-economics/*.test.mjs

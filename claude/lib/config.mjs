@@ -2,6 +2,7 @@
 
 import { listPrice } from './prices.mjs';
 import { canonicalModel, executionDefaults, providerName } from './providers.mjs';
+import { applyAllowedModels, validateAllowedModels } from './allowed-models.mjs';
 
 export const TIERS = ['micro', 'low', 'medium', 'high'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -45,6 +46,10 @@ export const RETURN_RULES = ['apply', 'shadow', 'off'];
 const EXPLICIT_LOOKBACK = 6;
 
 export const DEFAULTS = {
+  // The cogumi Auto contract: an ordered list of model/effort capability
+  // seeds, e.g. { model: 'haiku', effort: 'medium', capability: 0 }. Empty
+  // means none: claude-router's native model capability settings apply.
+  allowedModels: [],
   routingEngine: 'table',
   autoPolicy: 'classic',
   autoTuning: { costDiscount: 0.5, balancedCreditGap: 1, qualityHeadroom: 0.5 },
@@ -380,6 +385,10 @@ export function loadConfig({ userFile = null, provider = 'anthropic' } = {}) {
       );
     }
   }
+  // The shared cogumi contract seeds claude-router's Auto engine. In table or
+  // shadow the list is validated but does not change selection.
+  if (merged.routingEngine === 'auto' && merged.allowedModels.length > 0)
+    applyAllowedModels(merged, merged.allowedModels);
   // A user entry without `api` speaks the System One protocol that every entry spoke before 1.5.
   const config = {
     ...merged,
@@ -568,6 +577,7 @@ function checkShape(file) {
   if (file && typeof file === 'object' && Object.hasOwn(file, 'jev'))
     throw new Error(`router.json uses the 1.1 jev section; ${MIGRATION_HINT}`);
   checkObject(file, 'router.json', Object.keys(DEFAULTS));
+  if (file.allowedModels !== undefined) validateAllowedModels(file.allowedModels);
   const { routes, activities, models, cache, policy, modes, classifiers, context, subagents, fallbacks, accounts } =
     file;
   if (routes !== undefined) {
