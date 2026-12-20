@@ -84,9 +84,11 @@ is called and the request is not rewritten.
 
 - Codex checks this before classification in `Engine.begin`.
 - Claude Code checks it when the session's routing mode is decided
-  (`startMode`), including a thread with a saved Auto preference. It also
-  sets `autoUse: never` on models outside the list, so they cannot be
-  target candidates either.
+  (`startMode`, including a thread with a saved Auto preference) and again at
+  every main step (`mainStep`), so `/router on` cannot route a model outside
+  the list either: that step goes out as Claude Code built it, with no
+  classifier call. It also sets `autoUse: never` on models outside the list,
+  so they cannot be target candidates.
 
 ## What differs between the hosts
 
@@ -108,6 +110,13 @@ the same code.
 Everything else each host already does — modes, pins, pause, `/model`
 manual holds, public tables, cache accounting, events, panel — is
 unchanged by this contract.
+
+Two validation details differ. Claude Code rejects an explicitly empty
+`allowedModels` in every engine, while Codex rejects it only in Auto; and
+Claude Code can resolve a model and its efforts only in Auto (the list is
+shape-checked elsewhere), because the model catalogue it resolves against is
+also built in Auto. A list that resolves in one host need not resolve in
+the other: the models come from each host's own catalogue.
 
 ## Not in this milestone
 

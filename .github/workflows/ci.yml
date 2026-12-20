@@ -98,6 +98,39 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.0.0
         with:
-          node-version: 22
+          node-version: 24.15.0
+      - name: Install Claude dev tools
+        run: npm ci --prefix tools --ignore-scripts
+      - name: Biome check
+        run: npm run check
+      - name: Typecheck
+        run: npm run typecheck
       - name: Run the Claude router tests
         run: node --test --test-timeout=8000 test/*.test.mjs experiments/mod-router/scripts/*.test.mjs experiments/cache-economics/*.test.mjs
+  claude-plugin:
+    name: Claude Code plugin validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: claude
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.0.0
+        with:
+          node-version: 24.15.0
+      - name: Install Claude dev tools
+        run: npm ci --prefix tools --ignore-scripts
+      # The engine loads the hooks module the way a session does and refuses
+      # what lint and unit tests miss. Install the oldest Claude Code the
+      # plugin supports (MIN_CLAUDE_CODE in lib/config.mjs).
+      - name: Install Claude Code
+        run: npm install --global "@anthropic-ai/claude-code@$(node --input-type=module -e 'import("./lib/config.mjs").then((m) => console.log(m.MIN_CLAUDE_CODE))')"
+      - name: Plugin validate
+        run: npm run validate
+      - name: Plugin engine tests
+        run: npm run test:plugin

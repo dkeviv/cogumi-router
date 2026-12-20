@@ -1,4 +1,12 @@
-import { ACTIVITIES, DEADLINE_CHOICES_MS, DEFAULTS, sameCell, TIERS, validateConfig } from './config.mjs';
+import {
+  ACTIVITIES,
+  applyAllowedModelsTo,
+  DEADLINE_CHOICES_MS,
+  DEFAULTS,
+  sameCell,
+  TIERS,
+  validateConfig,
+} from './config.mjs';
 
 const ROUTE_FIELDS = ['model', 'effort'];
 const PATCH_FIELDS = [
@@ -92,6 +100,7 @@ export function applyRoutingPatch(base, patch, stored = false) {
       next[key] = value;
     }
   }
+  applyAllowedModelsTo(next);
   validateConfig(next);
   return next;
 }

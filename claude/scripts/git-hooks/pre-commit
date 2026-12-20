@@ -3,7 +3,7 @@
 # TypeScript checks the whole project when code is staged. Pre-push runs all of CI.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+cd "$(dirname "$0")/../.."
 
 biome=tools/node_modules/.bin/biome
 command -v gitleaks >/dev/null || {

@@ -2,7 +2,7 @@
 # CI-equivalent validation before code leaves the machine (mirrors .github/workflows/ci.yml).
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+cd "$(dirname "$0")/../.."
 zero=0000000000000000000000000000000000000000
 
 command -v claude >/dev/null || {

@@ -25,12 +25,12 @@ export function validateAllowedModels(allowedModels) {
     throw new Error('allowedModels must be a non-empty array');
   const seenPairs = new Set();
   const closedModels = new Set();
+  /** @type {{model: string, capability: number} | null} */
   let previous = null;
   for (let i = 0; i < allowedModels.length; i++) {
     const at = `allowedModels[${i}]`;
     const entry = allowedModels[i];
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
-      throw new Error(`${at} must be an object`);
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) throw new Error(`${at} must be an object`);
     for (const key of Object.keys(entry))
       if (!KNOWN_KEYS.includes(key)) throw new Error(`${at}.${key} is not a known key`);
     if (typeof entry.model !== 'string' || entry.model === '') throw new Error(`${at}.model is required`);
@@ -39,14 +39,14 @@ export function validateAllowedModels(allowedModels) {
     if (!isCapabilityLevel(entry.capability))
       throw new Error(`${at}.capability must be a number from 0 to 3 in half steps`);
     const pair = JSON.stringify([entry.model, entry.effort]);
-    if (seenPairs.has(pair)) throw new Error(`${at}: duplicate allowed model/effort ${entry.model}/${entry.effort}`);
+    if (seenPairs.has(pair)) throw new Error(`${at} is a duplicate allowed model/effort pair`);
     seenPairs.add(pair);
     if (previous !== null) {
       if (entry.capability < previous.capability)
-        throw new Error(`${at}.capability: ${entry.capability} is below the previous ${previous.capability}; sort the list`);
+        throw new Error(`${at}.capability is below the previous capability; sort the list`);
       if (entry.model !== previous.model) {
         if (closedModels.has(entry.model))
-          throw new Error(`${at}.model: ${entry.model} appears in more than one block; keep one model's entries contiguous`);
+          throw new Error(`${at}.model appears in more than one block; keep its entries contiguous`);
         closedModels.add(previous.model);
       }
     }
@@ -73,12 +73,31 @@ export function applyAllowedModels(config, allowedModels) {
   const list = validateAllowedModels(allowedModels);
   config.allowedModels = list;
   const byAlias = new Map();
+  const seenPairs = new Set();
+  const closedAliases = new Set();
+  /** @type {{alias: string, capability: number} | null} */
+  let previous = null;
   list.forEach((entry, i) => {
     const alias = aliasFor(config, entry.model);
-    if (alias === null) throw new Error(`allowedModels[${i}].model is not a models key or a model id: ${entry.model}`);
+    if (alias === null) throw new Error(`allowedModels[${i}].model is not a models key or a model id`);
     const model = config.models[alias];
     if (!model.efforts.includes(entry.effort))
-      throw new Error(`allowedModels[${i}].effort: ${entry.model} does not accept ${entry.effort}`);
+      throw new Error(`allowedModels[${i}].effort is not accepted by its model`);
+    // Alias and id name one model: the shared duplicate and contiguity rules
+    // must hold for what they resolve to, not only for the spelling used.
+    const pair = JSON.stringify([alias, entry.effort]);
+    if (seenPairs.has(pair)) throw new Error(`allowedModels[${i}] is a duplicate allowed model/effort pair`);
+    seenPairs.add(pair);
+    if (previous !== null) {
+      if (entry.capability < previous.capability)
+        throw new Error(`allowedModels[${i}].capability is below the previous capability; sort the list`);
+      if (alias !== previous.alias) {
+        if (closedAliases.has(alias))
+          throw new Error(`allowedModels[${i}].model appears in more than one block; keep its entries contiguous`);
+        closedAliases.add(previous.alias);
+      }
+    }
+    previous = { alias, capability: entry.capability };
     if (!byAlias.has(alias)) byAlias.set(alias, []);
     byAlias.get(alias).push({ effort: entry.effort, capability: entry.capability });
   });

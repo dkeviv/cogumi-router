@@ -129,10 +129,17 @@ If the session's selected model is not in `allowedModels`, the host
 forwards the request in its manual mode without calling a classifier.
 Codex enforces this in `Engine.begin`. Claude enforces it where the
 session decides whether Auto starts (`startMode`), including overriding a
-saved Auto preference for a thread whose model is outside the list. The
-allowed target models themselves are gated by `autoModelAllowed`, which
-excludes every model whose `autoUse` is `never` (what the mapping sets for
-models outside the list).
+saved Auto preference for a thread whose model is outside the list, and at
+every main step (`mainStep`), so that `/router on` cannot silently route a
+model outside the list after a manual start: that step goes out unchanged.
+The allowed target models themselves are gated by `autoModelAllowed`,
+which excludes every model whose `autoUse` is `never` (what the mapping
+sets for models outside the list).
+
+The list is applied after every routing-config patch as well as at load
+(`applyAllowedModelsTo` in `config.mjs`, called by `applyRoutingPatch`), so
+`/router engine auto` seeds the capability ratings even when the profile
+was loaded as Table.
 
 ### Claude mapping
 

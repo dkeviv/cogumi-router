@@ -5,7 +5,7 @@
 # leaves out .claude/, whose skill links point at directories that `cp` refuses.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+cd "$(dirname "$0")/.."
 command -v claude >/dev/null || {
 	echo "plugin-test: claude missing; install Claude Code" >&2
 	exit 1

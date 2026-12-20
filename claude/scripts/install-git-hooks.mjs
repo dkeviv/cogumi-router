@@ -13,12 +13,14 @@ export const HOOKS = ['pre-commit', 'pre-push'];
 export function installGitHooks(cwd) {
   const git = (...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
   const dir = join(resolve(cwd, git('rev-parse', '--git-common-dir')), 'router-hooks');
+  // The plugin may live in a subdirectory of the repository (cogumi-router's claude/).
+  const prefix = git('rev-parse', '--show-prefix');
   mkdirSync(dir, { recursive: true });
   for (const hook of HOOKS) {
     const file = join(dir, hook);
     writeFileSync(
       file,
-      `#!/bin/sh\n# Written by npm run setup (scripts/install-git-hooks.mjs).\nexec "$(git rev-parse --show-toplevel)/scripts/git-hooks/${hook}" "$@"\n`,
+      `#!/bin/sh\n# Written by npm run setup (scripts/install-git-hooks.mjs).\nexec "$(git rev-parse --show-toplevel)/${prefix}scripts/git-hooks/${hook}" "$@"\n`,
     );
     chmodSync(file, 0o755);
   }

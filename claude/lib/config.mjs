@@ -1,8 +1,8 @@
 // Defaults, user overrides and validation. Pure: callers pass env and the parsed user file.
 
+import { applyAllowedModels, validateAllowedModels } from './allowed-models.mjs';
 import { listPrice } from './prices.mjs';
 import { canonicalModel, executionDefaults, providerName } from './providers.mjs';
-import { applyAllowedModels, validateAllowedModels } from './allowed-models.mjs';
 
 export const TIERS = ['micro', 'low', 'medium', 'high'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -385,10 +385,7 @@ export function loadConfig({ userFile = null, provider = 'anthropic' } = {}) {
       );
     }
   }
-  // The shared cogumi contract seeds claude-router's Auto engine. In table or
-  // shadow the list is validated but does not change selection.
-  if (merged.routingEngine === 'auto' && merged.allowedModels.length > 0)
-    applyAllowedModels(merged, merged.allowedModels);
+  applyAllowedModelsTo(merged);
   // A user entry without `api` speaks the System One protocol that every entry spoke before 1.5.
   const config = {
     ...merged,
@@ -398,6 +395,16 @@ export function loadConfig({ userFile = null, provider = 'anthropic' } = {}) {
     ),
   };
   validateConfig(config);
+  return config;
+}
+
+// applyAllowedModelsTo seeds the shared cogumi contract into a config whose
+// effective engine is Auto. It runs after load and after every routing patch,
+// so a later /router engine auto still applies the list. Table and shadow
+// validate the list but do not use it.
+export function applyAllowedModelsTo(config) {
+  if (config.routingEngine === 'auto' && Array.isArray(config.allowedModels) && config.allowedModels.length > 0)
+    applyAllowedModels(config, config.allowedModels);
   return config;
 }
 

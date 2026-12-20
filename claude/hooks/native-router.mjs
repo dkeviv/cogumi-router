@@ -1,5 +1,4 @@
 import { acceptActivity, acceptPhase } from '../lib/activity.mjs';
-import { allowedModelsSource } from '../lib/allowed-models.mjs';
 import {
   ACTIVITY_CONTRACT,
   advanceDown,
@@ -10,6 +9,7 @@ import {
   recordTurn,
   turnActivity,
 } from '../lib/activity-stats.mjs';
+import { allowedModelsSource } from '../lib/allowed-models.mjs';
 import {
   advanceDemand,
   assessCandidates,
@@ -1018,8 +1018,9 @@ async function startMode($, router, model) {
   const saved = await savedMode($, router);
   // The shared cogumi contract: a session model outside allowedModels is
   // never routed, even when an earlier session saved Auto for this thread.
-  const allowed = allowedModelsSource(router.config, model);
-  const mode = (saved === 'auto' && !allowed ? 'manual' : saved) ?? (listed ? 'auto' : 'manual');
+  // Only the Auto engine gates on the list; table and shadow ignore it.
+  const blocked = router.config.routingEngine === 'auto' && !allowedModelsSource(router.config, model);
+  const mode = (saved === 'auto' && blocked ? 'manual' : saved) ?? (listed ? 'auto' : 'manual');
   if (saved !== undefined) router.modes.set(await $.session.id(), mode);
   return mode;
 }
@@ -5322,7 +5323,11 @@ async function* mainStep($, router, e, next) {
   const saved = await savedMode($, router);
   if (!next.current()) return yield* next(e);
   const mode = saved ?? view.mode;
-  next.autoConfig = activeAutoConfig(cfg, mode, view);
+  // The shared source-model gate, at every step and not only at session
+  // start: /router on can turn Auto back on while the session model is
+  // outside allowedModels. Such a step goes out as Claude Code built it.
+  const sourceBlocked = cfg.routingEngine === 'auto' && !allowedModelsSource(cfg, nativeModel);
+  next.autoConfig = activeAutoConfig(cfg, sourceBlocked ? 'manual' : mode, view);
   next.sessionId = sessionId;
   const freshTrace =
     router.traceFreshSession === sessionId ||
@@ -5348,7 +5353,7 @@ async function* mainStep($, router, e, next) {
     if (loaded.value && loop.generation !== loaded.value.generation)
       addTrace(router, e, { type: 'reset', at: Date.now(), cause: 'history', loop, generation: loop.generation });
   } else if (router.trace) router.trace.reasons.add('mode-gap');
-  if (view.phase === 'unavailable' || mode === 'manual') {
+  if (view.phase === 'unavailable' || mode === 'manual' || sourceBlocked) {
     return yield* passMain($, e, next, loop, loopVersion, nativeModel, 'manual', router);
   }
   const firstKnown = await knownFirstEffort($, router, cfg, e, next, loop);

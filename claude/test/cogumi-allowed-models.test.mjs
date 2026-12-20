@@ -1,17 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import {
-  allowedModelsSource,
-  aliasFor,
-  applyAllowedModels,
-  validateAllowedModels,
-} from '../lib/allowed-models.mjs';
+import { aliasFor, allowedModelsSource, applyAllowedModels, validateAllowedModels } from '../lib/allowed-models.mjs';
 import { loadConfig } from '../lib/config.mjs';
 
-const contract = JSON.parse(
-  readFileSync(new URL('../../shared/auto-contract.json', import.meta.url), 'utf8'),
-);
+const contract = JSON.parse(readFileSync(new URL('../../shared/auto-contract.json', import.meta.url), 'utf8'));
 
 const claudeAllowed = [
   { model: 'haiku', effort: 'medium', capability: 0 },
@@ -74,7 +67,7 @@ test('applyAllowedModels refuses an effort the model does not accept', () => {
   const config = loadConfig();
   config.models.haiku.efforts = ['medium'];
   assert.throws(() => applyAllowedModels(config, [{ model: 'haiku', effort: 'high', capability: 0 }]), {
-    message: /does not accept high/,
+    message: /is not accepted by its model/,
   });
 });
 
@@ -105,14 +98,20 @@ test('loadConfig validates allowedModels in table mode but does not change the m
 
 test('loadConfig rejects an invalid allowedModels list', () => {
   assert.throws(
-    () => loadConfig({ userFile: { routingEngine: 'auto', allowedModels: [{ model: 'haiku', effort: 'high', capability: 4 }] } }),
+    () =>
+      loadConfig({
+        userFile: { routingEngine: 'auto', allowedModels: [{ model: 'haiku', effort: 'high', capability: 4 }] },
+      }),
     /allowedModels\[0\]\.capability/,
   );
 });
 
 test('loadConfig rejects a model the router does not know and out-of-order capabilities', () => {
   assert.throws(
-    () => loadConfig({ userFile: { routingEngine: 'auto', allowedModels: [{ model: 'nope-1', effort: 'medium', capability: 0 }] } }),
+    () =>
+      loadConfig({
+        userFile: { routingEngine: 'auto', allowedModels: [{ model: 'nope-1', effort: 'medium', capability: 0 }] },
+      }),
     /not a models key or a model id/,
   );
   assert.throws(
@@ -207,4 +206,66 @@ test('a pinned Auto turn routes through the allowedModels capability ladder', as
   assert.equal(h.view().mode, 'auto');
   assert.equal(h.requests[0].model, 'claude-opus-5-5');
   assert.equal(h.requests[0].effort, 'high');
+});
+
+import { applyRoutingPatch } from '../lib/project-routing.mjs';
+
+test('a routing patch that turns on Auto seeds allowedModels', () => {
+  const base = loadConfig({ userFile: { routingEngine: 'table', allowedModels: claudeAllowed } });
+  const next = applyRoutingPatch(base, { routingEngine: 'auto' });
+  assert.deepEqual(next.models.haiku.capability, { medium: 0, high: 1 });
+  assert.deepEqual(next.models.fable.autoUse, { cost: 'never', balanced: 'never', quality: 'never' });
+});
+
+test('/router on does not route a session model outside allowedModels', async () => {
+  const h = harness(JEV_KEY);
+  h.files.set(
+    CONFIG,
+    JSON.stringify({
+      routingEngine: 'auto',
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'sonnet', effort: 'high', capability: 2 },
+      ],
+      policy: { reviewEveryRequests: 0 },
+    }),
+  );
+  h.model('claude-opus-5-5');
+  await start(h);
+  assert.equal(h.view().mode, 'manual');
+  await h.event('command.run', { command: 'router', args: 'on' });
+  assert.equal(h.view().mode, 'auto');
+  const answers = answering(h, jevResponse('high', { high: 1 }));
+  await drain(h.step({ ...step, model: 'claude-opus-5-5', turnId: 't2' }));
+  assert.equal(h.requests.at(-1).model, 'claude-opus-5-5');
+  assert.equal(answers.length, 0);
+});
+
+test('a saved auto mode on a table engine is left alone despite allowedModels', async () => {
+  const preferences = new Map([['mode:s1', 'auto']]);
+  const h = harness({}, preferences);
+  h.files.set(CONFIG, JSON.stringify({ routingEngine: 'table', allowedModels: claudeAllowed }));
+  h.model('claude-opus-5-5');
+  await start(h);
+  assert.equal(h.view().mode, 'auto');
+});
+
+test('alias and id duplicates of the same model/effort are refused', () => {
+  assert.throws(
+    () =>
+      applyAllowedModels(loadConfig(), [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'claude-haiku-5-5', effort: 'medium', capability: 2 },
+      ]),
+    /duplicate allowed model\/effort pair/,
+  );
+  assert.throws(
+    () =>
+      applyAllowedModels(loadConfig(), [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'sonnet', effort: 'high', capability: 1 },
+        { model: 'claude-haiku-5-5', effort: 'high', capability: 2 },
+      ]),
+    /more than one block/,
+  );
 });
