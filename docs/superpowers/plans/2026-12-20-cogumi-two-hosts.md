@@ -2,8 +2,8 @@
 
 **Goal:** One repository serves both Codex and Claude Code from the
 existing codex-router and claude-router codebases; both accept the same
-`allowedModels` Auto contract, with the smallest active allowed model as
-the entry point.
+`allowedModels` Auto contract; Codex uses its capability ladder while
+Claude keeps its native price-aware Auto selection over the allowed pairs.
 
 **Design:** `docs/superpowers/specs/2026-12-20-cogumi-two-hosts-design.md`
 

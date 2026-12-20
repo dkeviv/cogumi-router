@@ -43,10 +43,12 @@ with your capability rating for that pair:
 - For Codex, the **lowest active allowed pair** is the micro route. Claude
   Auto keeps its native price-aware ranking: the cheapest qualified target
   can be a higher-capability pair, even at zero demand.
-- The list is validated with one set of rules: entries sorted by capability
-  in half steps from 0 to 3, one contiguous block per model, no duplicate
-  pair, an effort the model accepts. `shared/auto-contract.json` holds the
-  cases both hosts' tests run.
+- Both hosts enforce the same shape and ordering rules: capability in half
+  steps from 0 to 3, entries sorted, one contiguous block per model, no
+  duplicate pair, and a host-valid effort vocabulary. Claude Auto also
+  checks that a model accepts the effort; Codex checks the current catalog
+  at decision time and treats unsupported pairs as inactive.
+  `shared/auto-contract.json` holds the cases both hosts' tests run.
 - A model outside your list is never a target, and a session whose selected
   model is outside the list is not routed.
 - A model the current Codex catalog hides, cannot run at that effort, or

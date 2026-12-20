@@ -161,11 +161,12 @@ pair.
 - **Claude Code** does not reproduce that ladder. It maps each allowed pair
   into claude-router's native Auto capability map and keeps claude-router's
   demand engine, capability thresholds and price-aware target selection.
-  Its eligible pool is every active allowed pair whose capability meets
-  the demand; its native ordering prefers the cheapest estimated target,
-  then the incumbent, then capability. It neither uses array order to
-  break equal-capability ties nor guarantees the smallest active allowed
-  pair at demand 0: a higher-capability pair can be cheaper.
+  It first applies its native demand, eligibility, mode, plan/credit and
+  quality-headroom filters to narrow the candidates, then ranks the
+  survivors by estimated cost, then incumbent, then capability. It neither
+  uses array order to break equal-capability ties nor guarantees the
+  smallest active allowed pair at demand 0: a higher-capability pair can
+  be cheaper.
 
 ### S4 — Active candidates
 
@@ -396,8 +397,8 @@ In Auto mode:
   ignored for target selection; their policy patches remain.
 - the existing built-in mode/activity preferences apply when the computed
   route map exactly matches the shipped default route map. They may change
-  the effort of an allowed model, but not its model slug. Any model they use
-  is already in the allowed list in that case.
+  the effort or, as quality mode's medium tier does, the model within that
+  allowed set; they never introduce a model outside `allowedModels`.
 - `mode`, `policy`, `prices`, `cache`, `classifier`, context, and the
   existing pause/pin/manual/resume semantics remain unchanged.
 - the effective routes are used by the classifier input, the route plan,
@@ -637,13 +638,14 @@ For Auto, after the config merge and before validation:
 - leave listed models' own `autoUse` settings unchanged.
 
 The native Auto engine then selects only qualified targets from this
-capability map. It does not use the Codex tier ladder. Qualified candidates
-are ranked by claude-router's own ordering — estimated cost, then
-incumbent, then capability — so a higher-capability allowed pair can be
-chosen over a lower-capability one even at demand 0, and equal capabilities
-are not resolved by array order. An allowed pair that Claude Code does not
-make available (through `availableModels` or its declared `efforts`) is not
-an active target.
+capability map. It does not use the Codex tier ladder. It first narrows the
+pool with claude-router's own demand, eligibility, mode, plan/credit and
+quality-headroom filters, then ranks the survivors by estimated cost, then
+incumbent, then capability. A higher-capability allowed pair can therefore
+be chosen over a lower-capability one even at demand 0, and equal
+capabilities are not resolved by array order. An allowed pair that Claude
+Code does not make available (through `availableModels` or its declared
+`efforts`) is not an active target.
 
 #### L4 — Apply at load and after every routing patch
 

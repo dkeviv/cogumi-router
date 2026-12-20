@@ -105,9 +105,10 @@ the same code.
 - **Claude Code** maps `allowedModels` into claude-router's own Auto
   engine: each allowed model's `capability` is replaced by the allowed
   effort ratings, and models outside the list get `autoUse: never` in
-  every mode. Qualified candidates are ranked by claude-router's native
-  ordering — estimated cost, then incumbent, then capability — so a
-  higher-capability allowed pair can be cheaper even at demand 0, and
+  every mode. The native engine first narrows the candidates by its
+  demand, eligibility, mode, plan/credit and quality-headroom rules, then
+  ranks the survivors by estimated cost, then incumbent, then capability.
+  A higher-capability allowed pair can be cheaper even at demand 0, and
   array order does not break ties. Existing claude-router capability
   settings are the alternative when no `allowedModels` list is used.
 

@@ -95,7 +95,9 @@ Rules (the shared contract, [requirements](2026-12-20-cogumi-router-requirements
 §3 S1–S3):
 
 - `allowedModels` is a non-empty array in Auto mode.
-- Each entry is an object with exactly `model`, `effort`, `capability`.
+- Each entry is an object with `model`, `effort`, `capability` (the
+  requirements note Codex's current zero-value gap for a missing or null
+  `capability`).
 - `model` is the host's model slug (Codex) or model id / alias (Claude);
   Codex skips an unknown catalog slug and Claude Auto rejects an unknown
   model key.
@@ -163,10 +165,12 @@ state after the config merge, before validation:
    ordering. A higher-capability allowed pair can be cheaper even at
    demand 0; array order does not break ties.
 
-An `allowedModels` block only takes effect in Auto; with `table` or
-`shadow` it is validated and otherwise ignored. Existing claude-router
-configs (no `allowedModels`, capability written the native way) are
-unchanged.
+An `allowedModels` block is validated in every engine and changes model
+settings only in Auto. A fresh `table` or `shadow` load leaves the native
+model settings untouched; a routing patch from an already-seeded Auto
+config does not restore them (requirements §5.2 L4). Existing
+claude-router configs (no `allowedModels`, capability written the native
+way) are unchanged.
 
 ## Verification
 
