@@ -196,6 +196,7 @@ func (e *Engine) apply(c Command) ([]Decision, Snapshot, error) {
 			e.paused, e.lost = false, false
 			for _, th := range e.all() {
 				th.manual = false
+				th.discarded = nil
 			}
 			break
 		}
@@ -204,6 +205,7 @@ func (e *Engine) apply(c Command) ([]Decision, Snapshot, error) {
 			return nil, Snapshot{}, err
 		}
 		th.paused, th.manual = false, false
+		th.discarded = nil
 	case OpMode:
 		if c.Mode != ModeDefault && !slices.Contains(config.RoutingModes, c.Mode) {
 			return nil, Snapshot{}, fmt.Errorf("mode: unknown mode %q, want cost, balanced, quality or default", c.Mode)
@@ -331,6 +333,7 @@ func (e *Engine) SettingsUpdated(threadID string, r config.Route) {
 	}()
 	s, ok, manual := e.settingsUpdated(threadID, r)
 	if manual {
+		e.discardWrites(threadID)
 		e.persist()
 	}
 	if ok {
@@ -352,7 +355,11 @@ func (e *Engine) settingsUpdated(threadID string, r config.Route) (s Snapshot, o
 	case i >= 0:
 		th.pending = slices.Clone(th.pending[i+1:])
 	case th.manual:
-		th.lastWritten, th.native = r, r
+		if i := slices.IndexFunc(th.discarded, func(p config.Route) bool { return e.sameSetting(r, p) }); i >= 0 {
+			th.discarded = slices.Delete(th.discarded, i, i+1)
+		} else {
+			th.lastWritten, th.native = r, r
+		}
 	case e.sameSetting(r, th.lastWritten):
 		// lastWritten starts as the native route, which the launcher writes
 		// first to subscribe, so that write's echo lands here too.

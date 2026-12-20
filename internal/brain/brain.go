@@ -267,6 +267,12 @@ func (b *Brain) OnDecision(d route.Decision) {
 	}
 }
 
+// DiscardWrites drops queued footer writes after the engine records a
+// manual /model pick.
+func (b *Brain) DiscardWrites(thread string) {
+	b.w.Discard(thread)
+}
+
 // OnSnapshot passes a thread's snapshot to the control socket.
 func (b *Brain) OnSnapshot(s route.Snapshot) {
 	if c := b.ctl.Load(); c != nil {

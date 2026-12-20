@@ -250,6 +250,13 @@ type Sink interface {
 	OnSnapshot(s Snapshot)
 }
 
+// SettingsDiscarder is optionally implemented by a Sink that queues settings
+// writes. DiscardWrites drops the writes still queued for a thread after the
+// engine records a manual /model pick; it must not block.
+type SettingsDiscarder interface {
+	DiscardWrites(thread string)
+}
+
 // Deps are the engine's boundaries. Home names the Codex home the engine
 // routes for; Cwd gives a thread's working directory (nil: unknown).
 // Intent is the saved intent to start from; IntentLost says it could not be

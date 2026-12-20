@@ -139,6 +139,7 @@ type thread struct {
 	wrote       bool
 	lastWritten config.Route
 	pending     []config.Route // writes not echoed yet
+	discarded   []config.Route // dropped at a manual pick; their late echoes are not picks
 	footer      config.Route
 
 	paused     bool               // routing paused for this thread alone
@@ -236,6 +237,7 @@ func (e *Engine) Resumed(threadID string, r config.Route) (resync bool) {
 	}
 	s, resync, manual := e.resumed(threadID, r)
 	if manual {
+		e.discardWrites(threadID)
 		e.persist()
 		e.emitSnapshot(s)
 	}
@@ -280,9 +282,18 @@ func (e *Engine) resumed(threadID string, r config.Route) (s Snapshot, resync, m
 // rather than the route the session started on.
 func (e *Engine) pick(th *thread, r config.Route) {
 	e.fence(th)
+	th.discarded = append(th.discarded[:0], th.pending...)
 	th.manual, th.pending, th.lastWritten, th.native = true, nil, r, r
 	th.nativePicked = true
 	e.log.Info("route manual", "thread", th.id, "model", r.Model, "effort", r.Effort)
+}
+
+// discardWrites asks a sink that queues settings writes to drop the thread's
+// queued writes after a manual pick. Called outside e.mu.
+func (e *Engine) discardWrites(thread string) {
+	if d, ok := e.sink.(SettingsDiscarder); ok {
+		e.emit(func() { d.DiscardWrites(thread) })
+	}
 }
 
 // step is one request's inputs, gathered under the lock.
@@ -420,6 +431,7 @@ func (e *Engine) Decide(ctx context.Context, req *responses.Request, m responses
 
 	st, retried, old, picked := e.begin(th, req, m, e.prefetchProject(th, m))
 	if picked {
+		e.discardWrites(key)
 		e.persist()
 		e.emitSnapshot(e.lockedSnapshot(key))
 	}

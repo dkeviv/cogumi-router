@@ -204,6 +204,12 @@ func (s *sink) OnDecision(d route.Decision) {
 	}
 }
 
+// DiscardWrites drops queued footer writes after the engine records a
+// manual /model pick.
+func (s *sink) DiscardWrites(thread string) {
+	s.writer.Discard(thread)
+}
+
 func (s *sink) OnSnapshot(snap route.Snapshot) {
 	if c := s.ctl.Load(); c != nil {
 		c.Publish(snap)

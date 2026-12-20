@@ -30,6 +30,9 @@ type SettingsWriter struct {
 	current map[string]config.Route
 	wanted  map[string]config.Route // the last route enqueued, for Resync
 	resumed map[string]bool
+	// generation changes on Discard. A write popped before the discard
+	// checks it before sending and will not write the dropped route.
+	generation map[string]uint64
 }
 
 // NewSettingsWriter returns a writer. With resume it resumes each thread
@@ -37,13 +40,14 @@ type SettingsWriter struct {
 // notifications; a caller that subscribes threads itself passes false.
 func NewSettingsWriter(log *slog.Logger, resume bool) *SettingsWriter {
 	return &SettingsWriter{
-		log:     log,
-		wake:    make(chan struct{}, 1),
-		resume:  resume,
-		queue:   map[string]config.Route{},
-		current: map[string]config.Route{},
-		wanted:  map[string]config.Route{},
-		resumed: map[string]bool{},
+		log:        log,
+		wake:       make(chan struct{}, 1),
+		resume:     resume,
+		queue:      map[string]config.Route{},
+		current:    map[string]config.Route{},
+		wanted:     map[string]config.Route{},
+		resumed:    map[string]bool{},
+		generation: map[string]uint64{},
 	}
 }
 
@@ -94,6 +98,18 @@ func (w *SettingsWriter) Resync(thread string, current config.Route) {
 	}
 }
 
+// Discard drops a thread's queued route and its wanted route, so neither the
+// queue nor a later Resync writes it. A write already in flight is aborted
+// when it has not reached the app-server yet.
+func (w *SettingsWriter) Discard(thread string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.generation[thread]++
+	delete(w.queue, thread)
+	w.order = slices.DeleteFunc(w.order, func(t string) bool { return t == thread })
+	delete(w.wanted, thread)
+}
+
 // Forget drops everything known about thread, queued write included.
 func (w *SettingsWriter) Forget(thread string) {
 	w.mu.Lock()
@@ -106,7 +122,7 @@ func (w *SettingsWriter) Forget(thread string) {
 }
 
 // next pops the oldest queued thread whose route still needs writing.
-func (w *SettingsWriter) next() (thread string, r config.Route, resume, ok bool) {
+func (w *SettingsWriter) next() (thread string, r config.Route, resume bool, generation uint64, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for len(w.order) > 0 {
@@ -115,10 +131,10 @@ func (w *SettingsWriter) next() (thread string, r config.Route, resume, ok bool)
 		r = w.queue[thread]
 		delete(w.queue, thread)
 		if w.current[thread] != r {
-			return thread, r, w.resume && !w.resumed[thread], true
+			return thread, r, w.resume && !w.resumed[thread], w.generation[thread], true
 		}
 	}
-	return "", config.Route{}, false, false
+	return "", config.Route{}, false, 0, false
 }
 
 // Run writes queued routes through api until ctx ends. A caller that
@@ -126,11 +142,11 @@ func (w *SettingsWriter) next() (thread string, r config.Route, resume, ok bool)
 func (w *SettingsWriter) Run(ctx context.Context, api API) {
 	for {
 		for {
-			thread, r, resume, ok := w.next()
+			thread, r, resume, generation, ok := w.next()
 			if !ok {
 				break
 			}
-			w.write(ctx, api, thread, r, resume)
+			w.write(ctx, api, thread, r, resume, generation)
 		}
 		select {
 		case <-ctx.Done():
@@ -140,7 +156,7 @@ func (w *SettingsWriter) Run(ctx context.Context, api API) {
 	}
 }
 
-func (w *SettingsWriter) write(ctx context.Context, api API, thread string, r config.Route, resume bool) {
+func (w *SettingsWriter) write(ctx context.Context, api API, thread string, r config.Route, resume bool, generation uint64) {
 	ctx, cancel := context.WithTimeout(ctx, rpcTimeout)
 	defer cancel()
 	if resume {
@@ -155,14 +171,25 @@ func (w *SettingsWriter) write(ctx context.Context, api API, thread string, r co
 			w.log.Warn("appserver-resume-failed", "thread", thread, "err", err)
 		}
 	}
+	if !w.sameGeneration(thread, generation) {
+		return
+	}
 	if err := api.UpdateSettings(ctx, thread, Settings{Model: r.Model, Effort: r.Effort}); err != nil {
 		w.log.Warn("appserver-settings-failed", "thread", thread, "err", err)
 		return
 	}
 	w.mu.Lock()
-	w.current[thread] = r
+	if w.generation[thread] == generation {
+		w.current[thread] = r
+	}
 	w.mu.Unlock()
 	w.log.Info("appserver-settings", "thread", thread, "model", r.Model, "effort", r.Effort)
+}
+
+func (w *SettingsWriter) sameGeneration(thread string, generation uint64) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.generation[thread] == generation
 }
 
 func (w *SettingsWriter) markResumed(thread string) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -100,6 +101,7 @@ type recordingSink struct {
 	decisions []Decision
 	snaps     []Snapshot
 	snapshots int
+	discards  []string
 	engine    *Engine
 }
 
@@ -117,6 +119,18 @@ func (s *recordingSink) OnSnapshot(snap Snapshot) {
 	defer s.mu.Unlock()
 	s.snapshots++
 	s.snaps = append(s.snaps, snap)
+}
+
+func (s *recordingSink) DiscardWrites(thread string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.discards = append(s.discards, thread)
+}
+
+func (s *recordingSink) Discarded() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.discards...)
 }
 
 func (s *recordingSink) Decisions() []Decision {
@@ -550,6 +564,43 @@ func TestEchoesOfQueuedWritesAreNotManual(t *testing.T) {
 
 	if s := h.engine.Snapshot(); s.Mode != ModeOn || !s.FooterSynced {
 		t.Fatalf("mode %s synced %v", s.Mode, s.FooterSynced)
+	}
+}
+
+func TestManualPickDiscardsQueuedSettingsWrites(t *testing.T) {
+	h := newHarness(t, testConfig())
+	h.asker.script(answer(tier("low", 0.97)))
+	h.decide(req(medium, userMsg(secretPrompt)), meta("th", "t1"))
+	th := h.engine.thread("th")
+	if len(th.pending) == 0 {
+		t.Fatal("the routed decision left no pending footer write")
+	}
+
+	picked := config.Route{Model: "gpt-6-sol", Effort: config.EffortLow}
+	h.engine.SettingsUpdated("th", picked)
+
+	if got := h.sink.Discarded(); !slices.Equal(got, []string{"th"}) {
+		t.Fatalf("discarded threads = %q, want [th]", got)
+	}
+	if s := h.engine.Snapshot(); s.Mode != ModeManual || s.Baseline != picked {
+		t.Fatalf("after pick: mode %s baseline %+v, want manual %+v", s.Mode, s.Baseline, picked)
+	}
+	if len(th.pending) != 0 {
+		t.Fatalf("pending writes after pick = %+v, want none", th.pending)
+	}
+}
+
+func TestLateEchoOfDiscardedWriteDoesNotReplacePick(t *testing.T) {
+	h := newHarness(t, testConfig())
+	h.asker.script(answer(tier("low", 0.97)))
+	h.decide(req(medium, userMsg(secretPrompt)), meta("th", "t1"))
+
+	picked := config.Route{Model: "gpt-6-sol", Effort: config.EffortLow}
+	h.engine.SettingsUpdated("th", picked)
+	h.engine.SettingsUpdated("th", low) // the late echo of the router's dropped write
+
+	if s := h.engine.Snapshot(); s.Mode != ModeManual || s.Baseline != picked {
+		t.Fatalf("late echo replaced the pick: mode %s baseline %+v, want manual %+v", s.Mode, s.Baseline, picked)
 	}
 }
 
