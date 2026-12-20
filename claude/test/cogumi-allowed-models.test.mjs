@@ -179,3 +179,32 @@ test('a saved auto mode on a model outside allowedModels starts manual', async (
   await start(h);
   assert.equal(h.view().mode, 'manual');
 });
+
+import { answering, JEV_KEY } from './harness.mjs';
+import { jevResponse } from './helpers.mjs';
+
+test('a pinned Auto turn routes through the allowedModels capability ladder', async () => {
+  const h = harness(JEV_KEY);
+  h.files.set(
+    CONFIG,
+    JSON.stringify({
+      routingEngine: 'auto',
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'haiku', effort: 'high', capability: 1 },
+        { model: 'sonnet', effort: 'high', capability: 2 },
+        { model: 'opus', effort: 'high', capability: 3 },
+      ],
+      policy: { reviewEveryRequests: 0 },
+    }),
+  );
+  answering(h, jevResponse('high', { high: 1 }));
+  h.model('claude-haiku-5-5');
+  await start(h);
+  await h.event('command.run', { command: 'router', args: 'pin high' });
+  await drain(h.step({ ...step, turnId: 't2' }));
+
+  assert.equal(h.view().mode, 'auto');
+  assert.equal(h.requests[0].model, 'claude-opus-5-5');
+  assert.equal(h.requests[0].effort, 'high');
+});
