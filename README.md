@@ -21,6 +21,7 @@ The panel is optional. This illustration uses sample data, including its savings
 - **Less model picking.** A classifier scores the prompt, a bounded task-goal anchor and recent dialogue. The router uses that score, cache state and tool results to decide whether to switch.
 - **A reason for each choice.** The panel shows the route and why it changed. One panel covers multiple sessions and Codex homes.
 - **Cost or quality, your call.** A [routing mode](docs/user-guide.md#choose-a-routing-mode), `cost`, `balanced` or `quality`, chooses cheaper or stronger model/effort pairs. The default ladder uses Luna, Terra and Sol. Set it per profile, per repository or per session.
+- **Your own allowed models.** [Auto routing](docs/user-guide.md#let-the-router-choose-from-allowed-models) builds the tier ladder from an ordered list of model/effort pairs you allow, skipping models the current catalog hides or cannot run at the declared effort. Start on the smallest active model; the router stays inside your list.
 - **Manual control.** Use `/model` to keep your own choice. Pin the next turn or pause routing from the panel.
 - **A way back.** Routing errors forward the request unchanged. Launcher startup errors fall back to plain Codex. The wrapper does not edit your Codex config.
 
@@ -94,6 +95,8 @@ Early software. Live checks covered Codex 0.162.1 and 0.163.0 on macOS, includin
 
 Switching models can lose prompt-cache reuse. The policy accounts for this, but routing does not guarantee lower usage or better answers. The panel's dollar figures are list-price estimates, not ChatGPT plan billing.
 
+Auto routing keeps codex-router's classifier and policy and builds its ladder only from the models you allow; it is not the complete claude-router demand engine. Subagents are shown in the transcript, not routed.
+
 The local proxy carries your ChatGPT credentials. If its process is killed, close the affected Codex session before restarting. Close a home's sessions before undoing setup. [Recovery and security limits](docs/user-guide.md#if-the-router-is-killed).
 
 ## Documentation
@@ -109,3 +112,5 @@ The local proxy carries your ChatGPT credentials. If its process is killed, clos
 [pi-model-router](https://github.com/alexei-led/pi-model-router) routes models in the Pi coding agent. [claude-router](https://github.com/alexei-led/claude-router) routes Claude Code sessions and was built with Claude Mods. They started the same experiment: let the task influence the model choice. Each has its own integration and limits.
 
 [MIT license](LICENSE).
+
+cogumi-router is a fork of [codex-router](https://github.com/alexei-led/codex-router) v0.14.1. Auto routing is derived from [claude-router](https://github.com/alexei-led/claude-router) 2.0.0. Both projects are MIT-licensed.

@@ -208,6 +208,32 @@ Start with the [default routes](configuration.md#routes-and-activities). They us
 
 Effort changes on the same model keep its prompt cache. Switching models can require an uncached prefix. Neither option guarantees lower ChatGPT plan usage.
 
+### Let the router choose from allowed models
+
+With Auto, you name a short allowed list and a capability rating for each model/effort pair; the router then chooses among them per turn. Start from the [example config](examples/auto.json) or add this to your config:
+
+```json
+{
+  "routingEngine": "auto",
+  "allowedModels": [
+    { "model": "gpt-6-luna", "effort": "medium", "capability": 0 },
+    { "model": "gpt-6-luna", "effort": "high", "capability": 1 },
+    { "model": "gpt-6.1-terra", "effort": "medium", "capability": 2 },
+    { "model": "gpt-6.2-sol", "effort": "high", "capability": 3 }
+  ]
+}
+```
+
+The model picker still shows real models. Select the smallest active model in the list — for example `gpt-6-luna` — and the router may use the other allowed pairs as the work demands. The classifier is unchanged; it still just rates the work.
+
+- **Active.** A pair can be used only when the Codex catalog has its model, does not hide the model, and accepts its effort. This is checked on every request, so a catalog update applies to the next one.
+- **Order.** Sort `allowedModels` by capability (0 through 3, in 0.5 steps). Equal capabilities keep array order, and all entries for one model must be adjacent. A duplicate pair, missing effort, or out-of-order list is a config error. The [configuration reference](configuration.md#auto-routing) has the rules and the default ladder.
+- **Selected model.** Auto routes only while the model selected in Codex is in your allowed list. Pick a model outside the list and requests go unchanged, with no classifier call.
+- **Manual still wins.** A `/model` pick is still a manual hold. Resume with `space` in the panel or `codex-router ctl resume` to let Auto choose again.
+- **Your table is replaced.** In Auto, explicit `routes`, `activities` and mode route targets do not choose targets; mode policy patches and everything else still apply.
+- **No active pair.** If the catalog leaves none of your allowed pairs active, the request keeps Codex's model and the classifier is not called.
+- **Setup starter.** A new `codex-router setup` writes `{"routingEngine":"auto"}` when the router config does not exist yet. It never overwrites an existing config.
+
 ### Use a managed gateway
 
 Some organizations send Codex traffic through a gateway that proxies the ChatGPT backend, and set it with managed configuration (MDM on macOS). The router works in front of such a gateway: it picks the model and effort, then forwards to the gateway instead of `chatgpt.com`.
@@ -394,6 +420,7 @@ These requests go out unchanged, with no classifier call:
 - subagent steps
 - Codex's own side threads, such as the one that writes the thread title after your first prompt
 - requests whose turn metadata is missing or unreadable, or whose model is not in Codex's model catalog
+- in Auto, requests whose selected model is not in `allowedModels`, and requests while no allowed pair is active
 
 ### Context guard
 
@@ -420,6 +447,14 @@ A completed cell that prints no status counts neither as a failure nor as a pass
 ```
 
 The line is the tier meter, the activity, the new route and the reason with its glyph. Codex shows it as `↳ Hook · …`. When a turn runs several steps, the reason is the one that changed the route, not `= same turn`.
+
+The plugin's `SubagentStart` hook also shows the subagent that just started, with its type, identifier and model when Codex includes them:
+
+```text
+subagent Explore a1 · gpt-6-luna
+```
+
+This is display only. The router does not change or route subagent requests. Missing parts are left out; with no type, identifier or model the hook prints `{}` like any other empty hook answer. The hook is bounded and fail-open like the route line.
 
 The footer already shows the model. The hook adds the reason, for its own session only. Under `codex-router`, it reaches the router through `CODEX_ROUTER_CONTROL`, which the router sets. Otherwise it looks in the registry for a router of its Codex home that runs its thread. It answers within 200 ms and exits 0 even when no router is running.
 
@@ -494,6 +529,14 @@ codex-router setup --home ~/.codex-work
 
 Setup prints the home, a diff of `config.toml` with the token redacted, and each file it writes. It starts the services before it writes `config.toml`, so Codex never points at a port that nothing holds. Running it again reuses the port and token.
 
+When the router config path is resolved but the file does not exist, setup also writes a starter config there:
+
+```json
+{"routingEngine":"auto"}
+```
+
+It is mode `0600`, creates its parent directories, and is printed among the writes (a dry run prints the would-write and creates nothing). An existing router config is never changed, and `setup --undo` leaves the starter in place because the file is shared by every home that uses it. The starter is what makes a newly set-up installation use [Auto routing](configuration.md#auto-routing); with no file the default remains the table engine.
+
 Threads that already run keep their provider until `/new` or a Codex restart. New threads use the router. The panel then lists the home with its brain, as `work` does in the [Sessions picture](#panel).
 
 | Where                                                                                                         | What                                                                                                                                                                                                                                        |
@@ -501,6 +544,7 @@ Threads that already run keep their provider until `/new` or a Codex restart. Ne
 | `<home>/config.toml`                                                                                          | `model_provider = "router"` before the first table, and a `[model_providers.router]` table with a token header at the end, each between `# >>> codex-router >>>` and `# <<< codex-router <<<`. Mode `0600`, because it now holds the token. |
 | `<home>/config.toml.codex-router-<UTC time>.bak`                                                              | A backup (`0600`) before every write of `config.toml`, also by `--undo`.                                                                                                                                                                    |
 | `<home>/codex-router.env`                                                                                     | The binary and the state dir, for the plugin's scripts.                                                                                                                                                                                     |
+| the router config (`--config`, else the usual lookup)                                                         | Written only when it does not exist: `{"routingEngine":"auto"}`, mode `0600`. Setup never overwrites an existing file and `--undo` leaves it.                                                                                                  |
 | `<state>/codex-router/homes/<home id>/`                                                                       | `port`, `token`, the brain's saved pauses and pins (`intent.json`), its sockets, and `logs/` (written on macOS). Private (`0700`).                                                                                                          |
 | `~/Library/LaunchAgents/com.github.alexei-led.codex-router.<home id>.{edge,brain}.plist`                      | macOS launchd agents.                                                                                                                                                                                                                       |
 | `~/.config/systemd/user/codex-router-edge@<home id>.{socket,service}`, `codex-router-brain@<home id>.service` | Linux systemd user units, under `$XDG_CONFIG_HOME/systemd/user` when that is set.                                                                                                                                                           |

@@ -39,6 +39,8 @@ Because objects merge, `"policy": {"minDwellRequests": 6}` changes one field. Be
 | Field         | Type                              | Default                                                      | Meaning                                                                                         |
 | ------------- | --------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | `baseline`    | tier                              | `medium`                                                     | Tier of the route used when no thread model is known, and the target of the upward context fix. |
+| `routingEngine` | `"table"` or `"auto"`          | `"table"`                                                    | Which engine selects routes. `auto` builds the ladder from `allowedModels` and the active catalog. See [Auto routing](#auto-routing). |
+| `allowedModels` | array of allowed model pairs    | the four default route pairs                                 | Ordered `{model, effort, capability}` list for Auto. See [Auto routing](#auto-routing).         |
 | `routes`      | map tier to route                 | see below                                                    | Model and effort per tier. All four tiers must exist.                                           |
 | `activities`  | map activity to map tier to route | none (default-owned preferences below)                       | Per-activity override of a tier's route. Optional.                                              |
 | `prices`      | map model to price                | `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`                 | USD list prices for the per-reply estimate. Optional.                                           |
@@ -53,6 +55,52 @@ Because objects merge, `"policy": {"minDwellRequests": 6}` changes one field. Be
 | `codexBin`    | string                            | `codex` on `PATH`                                            | The Codex executable. Optional.                                                                 |
 
 Tiers, weakest first: `micro`, `low`, `medium`, `high`. Activities: `code`, `debug`, `explore`, `plan`, `review`, `ops`, `docs`. Efforts: `low`, `medium`, `high`, `xhigh`.
+
+### Auto routing
+
+`routingEngine` chooses how each tier gets its route:
+
+- `"table"` (the default, and what a missing key means): `routes`, `activities` and the modes' explicit targets choose the route, as described on this page.
+- `"auto"`: build the tier ladder on every decision from `allowedModels` and the catalog currently loaded. The model picker still shows a real model; the user starts the session on the smallest active allowed model, for example `gpt-6-luna`.
+
+```json
+{
+  "routingEngine": "auto",
+  "allowedModels": [
+    { "model": "gpt-6-luna", "effort": "medium", "capability": 0 },
+    { "model": "gpt-6-luna", "effort": "high", "capability": 1 },
+    { "model": "gpt-6.1-terra", "effort": "medium", "capability": 2 },
+    { "model": "gpt-6.2-sol", "effort": "high", "capability": 3 }
+  ]
+}
+```
+
+The complete file is [auto.json](examples/auto.json). `allowedModels` is an ordered array of the model/effort pairs Auto may select:
+
+- `model` is the Codex catalog slug (required).
+- `effort` is `low`, `medium`, `high` or `xhigh`.
+- `capability` is your rating of that exact pair: 0 through 3, in 0.5 steps. It is not a price.
+
+Entries must already be sorted by capability, in non-decreasing order. Equal capabilities keep their array order, which is the tie-break. All entries for one model must be in one contiguous block. A duplicate `(model, effort)` pair is an error. Auto needs at least one entry; an empty array is invalid in Auto mode. The array replaces the shipped list: omitted, the default is the four pairs below. `allowedModels` is validated in Table mode too.
+
+| Tier   | Default pair             | Capability |
+| ------ | ------------------------ | ---------- |
+| micro  | `gpt-6-luna` · medium    | 0          |
+| low    | `gpt-6-luna` · high      | 1          |
+| medium | `gpt-6.1-terra` · medium | 2          |
+| high   | `gpt-6.2-sol` · high     | 3          |
+
+A pair is a candidate only when its model is in the current catalog, its catalog `visibility` is not `"hide"`, and the catalog accepts the declared effort (a model with no listed reasoning levels accepts it). This filter runs on every decision: a catalog change applies to the next request, without a restart.
+
+Auto numbers the tiers micro=0, low=1, medium=2, high=3. It sorts candidates by capability and then array order. For each tier it takes the first unused candidate whose capability is at least the tier number; if none is left, the strongest unused candidate; once every candidate is used, the strongest pair repeats. With the default list that gives the four rows above. If Terra is hidden, medium and high both use Sol · high, while the smallest active pair stays micro.
+
+The request's selected model must itself appear in `allowedModels` (any effort for that model), and the request must be an ordinary user main-thread step; otherwise Auto forwards the request unchanged and does not call the classifier. Auto never rewrites a target to a model outside `allowedModels`; if no allowed target fits, the request keeps its model.
+
+In Auto, `routes`, explicit `activities` targets and the modes' explicit route/activity targets do not choose targets: the computed ladder does. Mode policy patches still apply. The built-in mode and activity preferences apply only when the computed ladder exactly matches the shipped default ladder; they may change the effort of an allowed model, not its slug. `mode`, `policy`, `prices`, `cache`, `classifier`, context guards, pins, pause, `/model` and resume work as in Table mode. With no active candidate, Auto forwards the request and calls no classifier.
+
+If the thread's running model is no longer active or is no longer in `allowedModels`, the next decision leaves it for the chosen tier's Auto route, bypassing the normal move gates. A newly active candidate that leaves the running model valid is still gated normally.
+
+`codex-router setup` writes a starter `{"routingEngine":"auto"}` to a missing router config when it installs a home. It never changes an existing file, prints the would-write in a dry run, and leaves the file on `setup --undo`. To enable Auto in an existing setup, add `routingEngine` and `allowedModels` to that file yourself.
 
 ### routes and activities
 

@@ -202,6 +202,7 @@ The list below adds what the diagram leaves out.
 
 - **Which requests.** Only user steps are routed: turn metadata with `request_kind = "turn"`, a `turn_id`, `thread_source = "user"` (or none), and no `x-openai-subagent` header. Compaction, subagent steps and Codex's side threads (thread title, guardian review, memory) pass through, and side threads never show up as sessions.
 - **Overrides.** A panel pin decides the next turn and is then used up. Pause sends every request unchanged. A `/model` pick (a settings value the router did not write) sets the manual hold for that thread until resume. When the router was not subscribed to the thread and got no notification, it sees the pick in the turn's first request or in the route `thread/resume` reports.
+- **Manual pick and queued writes.** Recording a manual pick also asks the sink to discard the thread's settings writes that are still queued. The writer drops its queue entry and the wanted route a later resync would replay; a write that was popped but has not reached the app-server is aborted by its generation check. The engine keeps those outstanding routes as discarded, so a late echo of one does not replace the picked model.
 - **Moving up a tier on later steps.** Tool calls that show code or docs work can move a turn up to a stronger activity route without a classifier answer. Command use alone does not establish an ops goal or phase.
 - **Escalation.** The same tool failure twice, with an edit in between, moves to a stronger tier without the classifier. At logical high in cost mode it can instead escape to the validated, strictly stronger balanced-high physical model. It holds for `escalationHoldTurns` turns. A signature is consumed once; repeated copies cannot renew the hold. Physical recovery is cleared by steering to a new task, mode or account changes, pause/manual intent, a pinned turn, history rewind, or engine restart. Returning to the cheaper pair still uses the full continuation/dwell/passed-check gates. Tool results come from plain tool calls and from code-mode JavaScript cells. For cells, the exit status counts only when the script printed it.
 - **Compatibility group.** A route is used only inside the compatibility group of the model Codex sent (`comp_hash`, Responses Lite, tool mode). A missing model or compatibility hash is unknown, not evidence of equality. A mid-thread switch across unequal or unknown groups fails.
@@ -244,6 +245,20 @@ Amber boxes move up, blue moves down, grey stays. The input is the classifier's 
 - **Goal continuity.** The engine keeps a user-prompt anchor bounded by `context.maxTextChars`, independently of recent dialogue. Only a positively scored continuation retains it across user turns. A confidently new task with an accepted goal seeds or replaces it. An empty anchor is not evidence of a new task. Missing or ambiguous continuity clears it, as does an uncertain new goal. Cancellation, history replacement, account changes and unclassified/pinned turns also clear it. Prefix identity does not depend on reported token usage. New threads and engine restarts start empty. Background reviews never rewrite the anchor. It is not included in persisted intent.
 - **Activity and phase.** The `activity` classifier answer describes the durable task goal. System One and OpenAI Decisions also ask for a phase: `produce`, `reason`, `verify`, `execute`, `report`, or `uncertain`. Accepted verify/execute can target bounded ops. An ops goal with accepted reason targets the same-tier debug preference; produce targets code. Ops with report or weak/missing/unknown phase keeps a continuation's eligible activity or the generic fresh-task baseline. No phase rewrites the durable goal or bypasses switching gates. See the [phase preference table](configuration.md#routes-and-activities). Ollama does not answer phase. The same existing checks apply to the resulting switch inside a tier. Phase judges an explicit `currentStep`: the latest assistant text after the current user request, otherwise that user request. Prior dialogue remains reference context, including proposals that a current short approval accepts. It is never substituted as current-loop progress. An asynchronous review's phase expires when its input snapshot changes, so newer work cannot inherit a stale bounded phase.
 - **Routing modes** replace some of these thresholds per session. The values are in the [configuration reference](configuration.md#mode-and-modes).
+
+### Auto routing
+
+`routingEngine: "auto"` keeps the classifier, policy and the rest of the decision path, but replaces where tier routes come from. `internal/auto.Effective` rebuilds the config on every decision from `allowedModels` and the current catalog:
+
+1. Keep allowed pairs whose model is in the catalog, whose `visibility` is not `"hide"`, and whose declared effort the catalog accepts.
+2. Sort them by capability and then array order. For tiers micro=0, low=1, medium=2, high=3, take the first unused candidate at or above the tier number; if none is left, the strongest unused candidate; once all are used, the strongest pair repeats.
+3. Replace `routes` with that ladder, make explicit `activities` empty, and drop explicit mode route/activity targets while keeping mode policy patches.
+
+The effective config flows through the existing engine: classifier input, route plan, route cells and previews all use it. The shipped mode/activity preferences apply only when the ladder exactly matches the shipped default ladder. Table mode never enters this path.
+
+Before classification, Auto requires the request's selected model to be in `allowedModels` (model-level, any effort); a request whose model is outside the list passes through with no classifier call. Auto also passes through when no allowed candidate is active. When the chosen route's model is no longer active or allowed, `finish` replaces it with the Auto route for the chosen tier, bypassing the normal move gates; a candidate that became active while the incumbent remains valid still passes those gates.
+
+Catalog changes are read at each decision. A `route auto` log line records the active candidate count and the tier ladder; it names only allow-listed models and carries no request text.
 
 ### Routing mode
 
@@ -451,7 +466,7 @@ State lives in the engine, in memory, per process. A brain also saves the user's
 
 - **Routing mode.** Per thread: the session's own mode (kept in the mode store), the project file's mode read at each turn (outside the engine lock: a regular file of at most 4 KiB, never a symlink), and the mode the running route was aimed with.
 
-When history shrinks (compaction or a rewind), the engine drops the vote streak, physical recovery hold, measured size and ledger for that thread. User-intent epochs fence pending advice and earlier failure/edit pairs; unchanged signatures cannot rearm recovery.
+When history is replaced — a shorter input, or a prefix that no longer extends the previous one (compaction, rewind, clear or branch, even at the same item count) — the engine drops the vote streak, measured context and input-size anchor, cache ledger, goal anchor and pending retries/reviews. An ordinary append, or a new turn on the same prefix, does not reset them. User-intent epochs fence pending advice and earlier failure/edit pairs; unchanged signatures cannot rearm recovery.
 
 ## Failure handling
 
