@@ -1,6 +1,7 @@
 package route
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/alexei-led/codex-router/internal/config"
@@ -119,4 +120,32 @@ func TestAutoPreviewUsesPlan(t *testing.T) {
 		}
 	}
 	t.Fatal("high route cell not found")
+}
+
+func TestAutoLogsActivePlan(t *testing.T) {
+	h := newHarness(t, autoRouteConfig())
+	h.asker.script(answer(tier(config.TierHigh, 0.99)))
+	h.decide(req(autoLunaHigh(), userMsg(secretPrompt)), meta("th", "t1"))
+
+	var line string
+	for l := range strings.SplitSeq(h.logs.String(), "\n") {
+		if strings.Contains(l, `msg="route auto"`) {
+			line = l
+			break
+		}
+	}
+	if line == "" {
+		t.Fatalf("no route auto log line:\n%s", h.logs.String())
+	}
+	for _, want := range []string{
+		"candidates=4",
+		`routes="micro=gpt-6-luna/medium low=gpt-6-luna/high medium=gpt-6.1-terra/medium high=gpt-6.2-sol/high"`,
+	} {
+		if !strings.Contains(line, want) {
+			t.Errorf("route auto log lacks %q: %s", want, line)
+		}
+	}
+	if strings.Contains(line, secretPrompt) {
+		t.Errorf("route auto log carries request text: %s", line)
+	}
 }

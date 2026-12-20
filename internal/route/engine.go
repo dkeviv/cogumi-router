@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -495,6 +496,26 @@ func (e *Engine) effectiveConfig(cat catalog.Catalog) (config.Config, bool) {
 	return auto.Effective(e.cfg, cat)
 }
 
+// logAutoPlan records the Auto engine's current ladder: how many allowed pairs
+// the active catalog offers, and the tier routes built from them. Only models
+// from the user's allow list are named; inactive catalog entries are not.
+func (e *Engine) logAutoPlan(th *thread, cfg config.Config, cat catalog.Catalog) {
+	if e.cfg.RoutingEngine != config.RoutingEngineAuto {
+		return
+	}
+	plan, ok := auto.Build(cfg, cat)
+	if !ok {
+		e.log.Info("route auto", "thread", th.id, "candidates", 0)
+		return
+	}
+	parts := make([]string, 0, len(config.Tiers))
+	for _, tier := range config.Tiers {
+		r := plan.Routes[tier]
+		parts = append(parts, string(tier)+"="+r.Model+"/"+string(r.Effort))
+	}
+	e.log.Info("route auto", "thread", th.id, "candidates", plan.Candidates, "routes", strings.Join(parts, " "))
+}
+
 // resetHistory drops everything learned from the prefix that was replaced.
 // The caller holds e.mu; fence also invalidates retries and a running review.
 func (e *Engine) resetHistory(th *thread, items int) {
@@ -519,6 +540,7 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 	now := e.now()
 	cat := e.cat.Current()
 	cfg, autoOK := e.effectiveConfig(cat)
+	e.logAutoPlan(th, cfg, cat)
 	original := config.Route{Model: req.Model, Effort: req.Effort}
 	e.bind(th, m.Account)
 	th.requestID, th.pendingContext = m.RequestID, responses.Context{}

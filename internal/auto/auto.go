@@ -9,7 +9,8 @@ import (
 
 // Plan is the effective route ladder Auto selected for the four tiers.
 type Plan struct {
-	Routes map[config.Tier]config.Route
+	Routes     map[config.Tier]config.Route
+	Candidates int // active allowed pairs the ladder was built from
 }
 
 type candidate struct {
@@ -46,7 +47,7 @@ func Build(cfg config.Config, cat catalog.Catalog) (Plan, bool) {
 			used[pickIndex] = true
 		}
 	}
-	return Plan{Routes: routes}, true
+	return Plan{Routes: routes, Candidates: len(candidates)}, true
 }
 
 // choose selects the smallest unused capability at least min, else the
