@@ -126,6 +126,32 @@ func (c Catalog) GroupOf(slug string) (Group, bool) {
 	return Group{CompHash: m.CompHash, Lite: m.ResponsesLite, ToolMode: m.ToolMode}, true
 }
 
+// Active reports whether slug is present and visible in the picker. A catalog
+// with no visibility field is treated as active; "hide" is not.
+func (c Catalog) Active(slug string) bool {
+	m, ok := c.Models[slug]
+	return ok && m.Visibility != "hide"
+}
+
+// SupportsEffort reports whether slug accepts effort. A model whose catalog
+// entry lists no reasoning levels is treated as accepting every configured
+// effort; an unknown model accepts none.
+func (c Catalog) SupportsEffort(slug string, effort config.Effort) bool {
+	m, ok := c.Models[slug]
+	if !ok {
+		return false
+	}
+	if len(m.ReasoningLevels) == 0 {
+		return true
+	}
+	for _, level := range m.ReasoningLevels {
+		if level.Effort == effort {
+			return true
+		}
+	}
+	return false
+}
+
 // Compatible reports whether both models are known and share a Group.
 func (c Catalog) Compatible(a, b string) bool {
 	ga, okA := c.GroupOf(a)

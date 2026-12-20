@@ -1,5 +1,6 @@
 {
   "baseline": "medium",
+  "routingEngine": "table",
   "routes": {
     "high": {
       "model": "gpt-6.2-sol",
@@ -18,6 +19,28 @@
       "effort": "medium"
     }
   },
+  "allowedModels": [
+    {
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "capability": 0
+    },
+    {
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "capability": 1
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "effort": "medium",
+      "capability": 2
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "capability": 3
+    }
+  ],
   "prices": {
     "gpt-6-luna": {
       "input": 0.1,

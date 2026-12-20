@@ -133,6 +133,48 @@ func TestWindowDefaultsPercentLikeCodex(t *testing.T) {
 	}
 }
 
+func TestActiveAndSupportsEffort(t *testing.T) {
+	c, err := catalog.Parse([]byte(`{"models":[
+		{"slug":"visible"},
+		{"slug":"hidden","visibility":"hide"},
+		{"slug":"limited","supported_reasoning_levels":[{"effort":"medium"}]},
+		{"slug":"no-levels"}
+	]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		slug string
+		want bool
+	}{
+		{"visible", true},
+		{"hidden", false},
+		{"limited", true},
+		{"no-levels", true},
+		{"missing", false},
+	} {
+		if got := c.Active(tc.slug); got != tc.want {
+			t.Errorf("Active(%q) = %v, want %v", tc.slug, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		slug   string
+		effort config.Effort
+		want   bool
+	}{
+		{"visible", config.EffortXHigh, true},
+		{"hidden", config.EffortLow, true},
+		{"limited", config.EffortMedium, true},
+		{"limited", config.EffortHigh, false},
+		{"no-levels", config.EffortXHigh, true},
+		{"missing", config.EffortLow, false},
+	} {
+		if got := c.SupportsEffort(tc.slug, tc.effort); got != tc.want {
+			t.Errorf("SupportsEffort(%q, %q) = %v, want %v", tc.slug, tc.effort, got, tc.want)
+		}
+	}
+}
+
 func TestLoadCacheMissingFile(t *testing.T) {
 	c, err := catalog.LoadCache(filepath.Join(t.TempDir(), "absent.json"))
 	if err != nil {

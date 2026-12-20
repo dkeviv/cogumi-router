@@ -92,6 +92,24 @@ const (
 // RoutingModes lists the modes, cheapest first.
 var RoutingModes = []RoutingMode{ModeCost, ModeBalanced, ModeQuality}
 
+// RoutingEngine selects how the router chooses the physical model for a
+// tier. Table keeps the route/activity/mode declarations; Auto builds the
+// tier ladder from AllowedModels and the active catalog.
+type RoutingEngine string
+
+const (
+	RoutingEngineTable RoutingEngine = "table"
+	RoutingEngineAuto  RoutingEngine = "auto"
+)
+
+// AllowedModel is one model/effort seed pair the Auto engine may select.
+// Capability is the user's rating for this exact pair, not a price.
+type AllowedModel struct {
+	Model      string  `json:"model"`
+	Effort     Effort  `json:"effort"`
+	Capability float64 `json:"capability"`
+}
+
 // ModeConfig is one mode's settings.
 type ModeConfig struct {
 	Policy     PolicyPatch                  `json:"policy"`
@@ -198,11 +216,13 @@ type Proxy struct {
 
 // Config is the whole router configuration.
 type Config struct {
-	Baseline   Tier                        `json:"baseline"`
-	Routes     map[Tier]Route              `json:"routes"`
-	Activities map[Activity]map[Tier]Route `json:"activities,omitempty"`
-	Prices     map[string]Price            `json:"prices,omitempty"`
-	Policy     Policy                      `json:"policy"`
+	Baseline      Tier                        `json:"baseline"`
+	RoutingEngine RoutingEngine               `json:"routingEngine,omitempty"`
+	Routes        map[Tier]Route              `json:"routes"`
+	AllowedModels []AllowedModel              `json:"allowedModels,omitempty"`
+	Activities    map[Activity]map[Tier]Route `json:"activities,omitempty"`
+	Prices        map[string]Price            `json:"prices,omitempty"`
+	Policy        Policy                      `json:"policy"`
 	// Mode is the profile's routing mode; empty means not set (balanced).
 	Mode        RoutingMode `json:"mode,omitempty"`
 	Modes       Modes       `json:"modes"`

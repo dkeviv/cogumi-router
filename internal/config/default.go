@@ -22,8 +22,10 @@ const (
 // compatibility, efforts and context windows remain authoritative.
 func Default() Config {
 	return Config{
-		Baseline: TierMedium,
-		Routes:   defaultRoutes(),
+		Baseline:      TierMedium,
+		RoutingEngine: RoutingEngineTable,
+		Routes:        defaultRoutes(),
+		AllowedModels: defaultAllowedModels(),
 
 		Activities: map[Activity]map[Tier]Route{},
 		// Standard list prices, USD per 1M tokens, from the OpenAI pricing page
@@ -118,6 +120,17 @@ func Default() Config {
 		},
 		Context: Context{RecentTurns: 6, MaxTextChars: 1200},
 		Cache:   Cache{TTLMs: 300_000, WarmMarginMs: 30_000},
+	}
+}
+
+// defaultAllowedModels returns the seed pairs for the default route ladder.
+// A fresh slice keeps callers from editing the package's copy.
+func defaultAllowedModels() []AllowedModel {
+	return []AllowedModel{
+		{Model: modelLuna, Effort: EffortMedium, Capability: 0},
+		{Model: modelLuna, Effort: EffortHigh, Capability: 1},
+		{Model: modelTerra, Effort: EffortMedium, Capability: 2},
+		{Model: modelSol, Effort: EffortHigh, Capability: 3},
 	}
 }
 

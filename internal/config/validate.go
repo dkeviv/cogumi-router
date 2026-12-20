@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -16,6 +17,9 @@ import (
 func (c Config) Validate() error {
 	if !slices.Contains(Tiers, c.Baseline) {
 		return fmt.Errorf("baseline: unknown tier %q", c.Baseline)
+	}
+	if err := c.validateRoutingEngine(); err != nil {
+		return err
 	}
 	if err := c.validateRoutes(); err != nil {
 		return err
@@ -46,6 +50,55 @@ func (c Config) Validate() error {
 	}
 	if err := validUpstream(c.Proxy.Upstream); err != nil {
 		return fmt.Errorf("proxy.upstream: %w", err)
+	}
+	return nil
+}
+
+func (c Config) validateRoutingEngine() error {
+	switch c.RoutingEngine {
+	case "", RoutingEngineTable, RoutingEngineAuto:
+	default:
+		return fmt.Errorf("routingEngine: unknown engine %q, want table or auto", c.RoutingEngine)
+	}
+	if c.RoutingEngine == RoutingEngineAuto && len(c.AllowedModels) == 0 {
+		return errors.New("allowedModels: routingEngine auto needs at least one allowed model")
+	}
+	type pair struct {
+		model  string
+		effort Effort
+	}
+	seenPair := make(map[pair]bool, len(c.AllowedModels))
+	seenModel := make(map[string]bool, len(c.AllowedModels))
+	prev := AllowedModel{Capability: -1}
+	for i, m := range c.AllowedModels {
+		path := fmt.Sprintf("allowedModels[%d]", i)
+		if m.Model == "" {
+			return fmt.Errorf("%s.model: empty", path)
+		}
+		if !slices.Contains(Efforts, m.Effort) {
+			return fmt.Errorf("%s.effort: unknown effort %q", path, m.Effort)
+		}
+		if math.IsNaN(m.Capability) || math.IsInf(m.Capability, 0) ||
+			m.Capability < 0 || m.Capability > 3 ||
+			math.Abs(m.Capability*2-math.Round(m.Capability*2)) > 1e-9 {
+			return fmt.Errorf("%s.capability: %v must be 0..3 in 0.5 steps", path, m.Capability)
+		}
+		if seenPair[pair{m.Model, m.Effort}] {
+			return fmt.Errorf("%s: duplicate allowed model/effort %s/%s", path, m.Model, m.Effort)
+		}
+		seenPair[pair{m.Model, m.Effort}] = true
+		if i > 0 {
+			if m.Capability < prev.Capability {
+				return fmt.Errorf("%s.capability: %v is below the previous capability %v; sort the list", path, m.Capability, prev.Capability)
+			}
+			if m.Model != prev.Model {
+				if seenModel[m.Model] {
+					return fmt.Errorf("%s.model: %q appears in more than one block; keep one model's entries contiguous", path, m.Model)
+				}
+				seenModel[prev.Model] = true
+			}
+		}
+		prev = m
 	}
 	return nil
 }

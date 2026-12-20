@@ -37,6 +37,79 @@ func TestDefaultRoutesMatchPlan(t *testing.T) {
 	}
 }
 
+func TestDefaultAllowedModelsMatchDefaultRoutes(t *testing.T) {
+	c := Default()
+	want := []AllowedModel{
+		{Model: "gpt-6-luna", Effort: EffortMedium, Capability: 0},
+		{Model: "gpt-6-luna", Effort: EffortHigh, Capability: 1},
+		{Model: "gpt-6.1-terra", Effort: EffortMedium, Capability: 2},
+		{Model: "gpt-6.2-sol", Effort: EffortHigh, Capability: 3},
+	}
+	if c.RoutingEngine != RoutingEngineTable {
+		t.Errorf("routingEngine = %q, want table", c.RoutingEngine)
+	}
+	if !reflect.DeepEqual(c.AllowedModels, want) {
+		t.Errorf("allowed models = %+v, want %+v", c.AllowedModels, want)
+	}
+}
+
+func TestRoutingEngineAndAllowedModelsLoad(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	body := `{
+		"routingEngine": "auto",
+		"allowedModels": [
+			{"model": "work/a", "effort": "low", "capability": 0.5},
+			{"model": "work/a", "effort": "high", "capability": 1},
+			{"model": "work/b", "effort": "medium", "capability": 3}
+		]
+	}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RoutingEngine != RoutingEngineAuto {
+		t.Errorf("routingEngine = %q, want auto", cfg.RoutingEngine)
+	}
+	want := []AllowedModel{
+		{Model: "work/a", Effort: EffortLow, Capability: 0.5},
+		{Model: "work/a", Effort: EffortHigh, Capability: 1},
+		{Model: "work/b", Effort: EffortMedium, Capability: 3},
+	}
+	if !reflect.DeepEqual(cfg.AllowedModels, want) {
+		t.Errorf("allowed models = %+v, want %+v", cfg.AllowedModels, want)
+	}
+}
+
+func TestAllowedModelsValidationErrors(t *testing.T) {
+	cases := []struct{ name, body, want string }{
+		{"unknown engine", `{"routingEngine":"smart"}`, "routingEngine"},
+		{"auto empty", `{"routingEngine":"auto","allowedModels":[]}`, "allowedModels"},
+		{"empty model", `{"routingEngine":"auto","allowedModels":[{"model":"","effort":"low","capability":0}]}`, "allowedModels[0].model"},
+		{"invalid effort", `{"routingEngine":"auto","allowedModels":[{"model":"m","effort":"max","capability":0}]}`, "allowedModels[0].effort"},
+		{"below zero", `{"routingEngine":"auto","allowedModels":[{"model":"m","effort":"low","capability":-0.5}]}`, "allowedModels[0].capability"},
+		{"above three", `{"routingEngine":"auto","allowedModels":[{"model":"m","effort":"low","capability":3.5}]}`, "allowedModels[0].capability"},
+		{"off half grid", `{"routingEngine":"auto","allowedModels":[{"model":"m","effort":"low","capability":0.3}]}`, "allowedModels[0].capability"},
+		{"duplicate pair", `{"routingEngine":"auto","allowedModels":[{"model":"m","effort":"low","capability":0},{"model":"m","effort":"low","capability":1}]}`, "allowedModels[1]"},
+		{"decreasing", `{"routingEngine":"auto","allowedModels":[{"model":"m","effort":"low","capability":1},{"model":"m","effort":"high","capability":0.5}]}`, "allowedModels[1].capability"},
+		{"interleaved model", `{"routingEngine":"auto","allowedModels":[{"model":"a","effort":"low","capability":0},{"model":"b","effort":"low","capability":1},{"model":"a","effort":"high","capability":2}]}`, "allowedModels[2].model"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "config.json")
+			if err := os.WriteFile(p, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Load(p)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want mention of %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestDefaultGoldenRoundTrip(t *testing.T) {
 	if *updateDefault {
 		data, err := json.MarshalIndent(Default(), "", "  ")
