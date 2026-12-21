@@ -569,7 +569,10 @@ To turn it off, set this in your profile. Project settings cannot change it:
 
 ## Subagent routing
 
-Router can choose the model of each subagent once, when it starts. It does not change the effort, and it never changes the model later.
+Router can choose the model of each subagent once, when it starts. Without
+`allowedModels`, it does not change the effort, and it never changes the
+model later. With an `allowedModels` list in Auto it also chooses an allowed
+effort (below).
 
 | Key | Default | Effect |
 | --- | --- | --- |
@@ -610,6 +613,24 @@ A key without a colon matches only Claude Code's built-in agent of that name. `p
 
 A resumed subagent keeps the model of its first start.
 
+**With `allowedModels` in Auto.** The list replaces the model-only
+`subagents.light`/`standard`/`heavy` and per-type alias choice with an
+allowed-pair ladder. The subagent's own classifier advice (`micro`, `low`,
+`medium`, `high`) asks for capability 0, 1, 2, 3; Router takes the smallest
+active allowed pair at or above it, reusing the strongest allowed pair when
+the list has a gap. Equal capability takes the earlier list entry. With no
+advice (including a fixed type such as Explore) it takes the smallest
+active allowed pair. A type rule still decides whether a type is routed or
+explicitly excluded, but an unlisted type alias can never be the target.
+
+The chosen pair's model is set at `agent.spawn` and stays for the agent's
+lifetime. Its allowed effort is sent on every `turn.step` of that subagent.
+A pass-through agent whose model is in `allowedModels` keeps its model but
+its effort is clamped to an allowed effort for that model; a model outside
+the list, such as a pinned explicit model, is left completely untouched, as
+is its effort. Without a list, claude-router's native subagent routing and
+effort behaviour are unchanged.
+
 Router looks for definition files in `.claude/agents`, then in `agents` in the profile directory. For a plugin agent, it reads `agents` in the plugin's install path.
 
 To let Router choose for an agent that names a model, add `modelRouting: auto` to its file. Claude Code ignores the key:
@@ -622,12 +643,18 @@ modelRouting: auto
 ---
 ```
 
-**How `classify` works.** Router sends the task's description and prompt to the active classifier, without history or tool results. The start waits for the classifier's `timeoutMs`, but at most 3 seconds. The agent keeps Claude Code's model if:
+**How `classify` works.** Router sends the task's description and prompt to the active classifier, without history or tool results. The start waits for the classifier's `timeoutMs`, but at most 3 seconds. Without an `allowedModels` list, the agent keeps Claude Code's model if:
 
 - the classifier gives no answer
 - `availableModels` does not allow the chosen model
 - the chosen model is held out after a failure
 - routing is off for the session
+
+With an `allowedModels` list in Auto, classifier failure, a blocked model
+or no advice falls back to the smallest active allowed pair instead of
+Claude Code's model (if one exists; otherwise the spawn passes through).
+`availableModels` and a held-out model still filter the allowed pairs before
+the ladder chooses.
 
 ## Accounts and fallback chains
 

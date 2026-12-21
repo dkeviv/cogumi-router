@@ -102,6 +102,33 @@ is called and the request is not rewritten.
   classifier call. It also sets `autoUse: never` on models outside the list,
   so they cannot be target candidates.
 
+## Automatically created subagents
+
+In Auto, an automatically created subagent follows the same rule as the main
+thread: start from the smallest active allowed pair, escalate only for the
+subagent's own work, and never select an unlisted model or effort. It has its
+own route and state; it does not inherit the main thread's current tier or
+change the main thread's route, votes, context or tally.
+
+- **Codex** routes a `thread_spawn` subagent thread through the same Auto
+  plan as its main thread. The `x-codex-turn-metadata` fields `subagent_kind:
+  "thread_spawn"`, `thread_source: "subagent"`, `thread_id`,
+  `parent_thread_id` and the `x-openai-subagent: collab_spawn` header
+  identify it. Review, guardian, compaction, memory-consolidation and title
+  threads pass through unchanged, as do old metadata without the full
+  identity. A subagent thread is not a top-level row in the router panel.
+- **Claude Code** chooses a pair from the allowed-pair ladder at
+  `agent.spawn` and applies the chosen allowed effort to every `turn.step`
+  of that subagent. Its existing one-model-per-agent lifetime and
+  pass-through decisions (fork, teammate, workflow's own model, an explicit
+  or pinned model, an unreadable or unlisted type) remain. Without
+  `allowedModels`, claude-router's native subagent routing is unchanged.
+
+With no active allowed pair, the subagent request passes through with no
+classifier call and no rewrite. Both the CLI and desktop surfaces use the
+same per-home config; on Codex the whole-home `codex-router setup` path is
+the desktop entry point.
+
 ## What differs between the hosts
 
 Only the selection arithmetic is shared as a rule; the engines are not
@@ -123,7 +150,8 @@ the same code.
 
 Everything else each host already does — modes, pins, pause, `/model`
 manual holds, public tables, cache accounting, events, panel — is
-unchanged by this contract.
+unchanged by this contract. The subagent additions above are the exception
+for the Claude subagent ladder and for Codex subagent routing.
 
 Validation details differ. Claude Code rejects an explicitly empty
 `allowedModels` in every engine, while Codex rejects it only in Auto; and
@@ -140,6 +168,4 @@ in the other: the models come from each host's own catalogue.
 ## Not in this milestone
 
 - Shared runtime code across Go and JavaScript.
-- Codex subagent routing. Codex shows a `SubagentStart` line; Claude Code
-  keeps claude-router's own subagent routing.
 - Cross-provider routing or a synthetic "auto" model in a picker.

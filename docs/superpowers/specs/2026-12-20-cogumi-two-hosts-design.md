@@ -51,7 +51,9 @@ learns once.
 - Rewriting the Claude UI, commands, or claude-router's native config.
 - Claude Code routing of subagents is kept as claude-router implements it
   today; Codex subagent routing remains a future design (Codex only shows
-  `SubagentStart` lines).
+  `SubagentStart` lines). **Superseded for v1:** see the
+  [routed-subagents design](2026-12-20-routed-subagents-design.md) and its
+  requirements S8/R14/L14.
 - Publishing to package registries.
 
 ## Repository layout

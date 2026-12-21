@@ -84,7 +84,7 @@ With activity routing on, these cells replace the base route. Other cells keep i
 | z.ai | `ops`, `explore`, `docs` | `high` | flash · max |
 | MiMo | `ops`, `explore`, `docs` | `medium` | flash · none |
 
-Subagents get a model at spawn, not a routed effort. See [Subagent routing](configuration.md#subagent-routing).
+Subagents get a model at spawn; `allowedModels` in Auto also routes their effort from the allowed pairs. Without a list, the effort is not routed. See [Subagent routing](configuration.md#subagent-routing).
 
 These routes are starting policies. They are not measured quality or savings. See [Provider checks](evaluation.md#provider-checks) and, for ratings, [Model evidence](evidence.md).
 

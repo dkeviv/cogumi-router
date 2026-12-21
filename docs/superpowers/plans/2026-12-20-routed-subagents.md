@@ -48,11 +48,11 @@
 
 **Files:** `codex/internal/responses/responses.go`, `codex/internal/responses/meta.go`, `codex/internal/responses/meta_test.go`.
 
-- [ ] Write failing tests in `meta_test.go`: parse `subagent_kind`/`parent_thread_id`; `Classify` accepts `request_kind=turn`, `thread_source=subagent`, `subagent_kind=thread_spawn`, nonempty distinct `thread_id`/`parent_thread_id` and `x-openai-subagent=collab_spawn`; rejects missing any one, equal ids, `review`/`guardian`/`compaction`/memory/title and old subagent headers.
-- [ ] Run `go test ./internal/responses` and confirm the new tests fail for the missing kind/fields.
-- [ ] Add the fields and the `KindSubagentStep` branch. Keep the existing comment strong: an `x-openai-subagent` header alone is not enough.
-- [ ] Run `go test ./internal/responses` — pass.
-- [ ] Commit: `git add codex/internal/responses && git commit -m "feat(codex): identify thread_spawn subagents in request metadata"`
+- [x] Write failing tests in `meta_test.go`: parse `subagent_kind`/`parent_thread_id`; `Classify` accepts `request_kind=turn`, `thread_source=subagent`, `subagent_kind=thread_spawn`, nonempty distinct `thread_id`/`parent_thread_id` and `x-openai-subagent=collab_spawn`; rejects missing any one, equal ids, `review`/`guardian`/`compaction`/memory/title and old subagent headers.
+- [x] Run `go test ./internal/responses` and confirm the new tests fail for the missing kind/fields.
+- [x] Add the fields and the `KindSubagentStep` branch. Keep the existing comment strong: an `x-openai-subagent` header alone is not enough.
+- [x] Run `go test ./internal/responses` — pass.
+- [x] Commit: `git add codex/internal/responses && git commit -m "feat(codex): identify thread_spawn subagents in request metadata"`
 
 ### Task 3: Route Codex subagents through Auto, with their own state
 
@@ -60,11 +60,11 @@
 
 **Files:** `codex/internal/route/engine.go`, `codex/internal/route/sessions.go`, `codex/internal/route/snapshot.go`, new `codex/internal/route/subagent_test.go`.
 
-- [ ] Write failing tests with a `subagentMeta(thread, parent, turn)` helper: a fresh subagent on an allowed source with `micro` advice takes the smallest active allowed pair even when its source request is a stronger allowed pair; a `high` advice takes the corresponding allowed plan route; a source outside `allowedModels` passes without a classifier call; no active pair passes; table mode passes; a routed subagent leaves `SnapshotFor("main")` stats, votes and route untouched and is absent from `Sessions()`; `latest()` is still the main thread; no `SubagentStart` or internal side-thread behavior changes.
-- [ ] Run `go test ./internal/route` and confirm the new tests fail (currently every subagent request is passthrough).
-- [ ] In `Decide`, branch on the classification: passthrough and table-mode subagent pass; otherwise admit `KindUserStep` and `KindSubagentStep`. Mark `th.subagent` in `begin`. For a fresh subagent, initialise its native route/tier from `cfg.Routes[config.TierMicro]` (the effective Auto plan), after the ordinary source gate; do not change the main-thread initialisation. Exclude `subagent` from `sessions()` and `latest()`.
-- [ ] Re-run `go test ./internal/route` — pass. Run the package's existing race tests if touched.
-- [ ] Commit: `git add codex/internal/route && git commit -m "feat(codex): route subagent threads under the allowed-model ladder"`
+- [x] Write failing tests with a `subagentMeta(thread, parent, turn)` helper: a fresh subagent on an allowed source with `micro` advice takes the smallest active allowed pair even when its source request is a stronger allowed pair; a `high` advice takes the corresponding allowed plan route; a source outside `allowedModels` passes without a classifier call; no active pair passes; table mode passes; a routed subagent leaves `SnapshotFor("main")` stats, votes and route untouched and is absent from `Sessions()`; `latest()` is still the main thread; no `SubagentStart` or internal side-thread behavior changes.
+- [x] Run `go test ./internal/route` and confirm the new tests fail (currently every subagent request is passthrough).
+- [x] In `Decide`, branch on the classification: passthrough and table-mode subagent pass; otherwise admit `KindUserStep` and `KindSubagentStep`. Mark `th.subagent` in `begin`. For a fresh subagent, initialise its native route/tier from `cfg.Routes[config.TierMicro]` (the effective Auto plan), after the ordinary source gate; do not change the main-thread initialisation. Exclude `subagent` from `sessions()` and `latest()`.
+- [x] Re-run `go test ./internal/route` — pass. Run the package's existing race tests if touched.
+- [x] Commit: `git add codex/internal/route && git commit -m "feat(codex): route subagent threads under the allowed-model ladder"`
 
 ### Task 4: Build Claude's allowed-pair subagent ladder
 
@@ -75,11 +75,11 @@
 
 **Files:** `claude/lib/allowed-models.mjs`, `claude/test/cogumi-allowed-models.test.mjs`.
 
-- [ ] Write pure tests: list order, gap fallback, missing advice baseline, all allowed pairs active vs an availability filter at the caller, capability limits, aliases/ids, and no-list behavior.
-- [ ] Run the new tests; watch them fail before the exports exist.
-- [ ] Implement the helpers without importing `config.mjs` (that module imports this one). Keep `ALLOWED_MODEL_EFFORTS` as the effort order.
-- [ ] Run `node --test test/cogumi-allowed-models.test.mjs` — pass; format the two files if needed.
-- [ ] Commit: `git add claude/lib/allowed-models.mjs claude/test/cogumi-allowed-models.test.mjs && git commit -m "feat(claude): add the allowed-pair subagent ladder"`
+- [x] Write pure tests: list order, gap fallback, missing advice baseline, all allowed pairs active vs an availability filter at the caller, capability limits, aliases/ids, and no-list behavior.
+- [x] Run the new tests; watch them fail before the exports exist.
+- [x] Implement the helpers without importing `config.mjs` (that module imports this one). Keep `ALLOWED_MODEL_EFFORTS` as the effort order.
+- [x] Run `node --test test/cogumi-allowed-models.test.mjs` — pass; format the two files if needed.
+- [x] Commit: `git add claude/lib/allowed-models.mjs claude/test/cogumi-allowed-models.test.mjs && git commit -m "feat(claude): add the allowed-pair subagent ladder"`
 
 ### Task 5: Use that ladder at `agent.spawn` and apply its effort at `turn.step`
 
@@ -87,21 +87,21 @@
 
 **Files:** `claude/hooks/native-router.mjs`, `claude/test/hook-subagents.test.mjs`.
 
-- [ ] Write failing hook tests: with allowed list, a default Explore spawn goes to the allowed baseline, a general-purpose spawn with high classifier advice goes to the next allowed pair, a type mapped to an unlisted model never bypasses the list; a spawn with no allowed list keeps the existing model; a later subagent step carries the chosen effort even when the host input effort is higher/missing; an unknown agent's effort is clamped to an allowed effort; no active pair passes; the main loop state is unchanged.
-- [ ] Run the focused tests and confirm the new expectations fail for the right reasons.
-- [ ] At spawn, after the existing classifier/type eligibility step, filter `allowedSubagentPairs` by `availableModels` and choose a pair. Keep the existing pass reasons (fork/teammate/explicit/pinned/unknown/unlisted) untouched. In allowed-list mode the allowed ladder replaces legacy model-alias selection; fixed type aliases with no classifier fall back to the baseline. Save the chosen effort by `agentId` after `next`.
-- [ ] Add `agentEfforts` to the router state, clear it with the other per-agent state. In `stepAgent`, before `next`, use the saved effort; otherwise clamp via `allowedSubagentEffort`. Do not change a subagent's model between its steps.
-- [ ] Run focused hook-subagent tests, then the full Claude suite; run `npm run check` and `npm run typecheck`.
-- [ ] Commit: `git add claude/hooks/native-router.mjs claude/test/hook-subagents.test.mjs && git commit -m "feat(claude): apply allowed models and effort to subagents"`
+- [x] Write failing hook tests: with allowed list, a default Explore spawn goes to the allowed baseline, a general-purpose spawn with high classifier advice goes to the next allowed pair, a type mapped to an unlisted model never bypasses the list; a spawn with no allowed list keeps the existing model; a later subagent step carries the chosen effort even when the host input effort is higher/missing; an unknown agent's effort is clamped to an allowed effort; no active pair passes; the main loop state is unchanged.
+- [x] Run the focused tests and confirm the new expectations fail for the right reasons.
+- [x] At spawn, after the existing classifier/type eligibility step, filter `allowedSubagentPairs` by `availableModels` and choose a pair. Keep the existing pass reasons (fork/teammate/explicit/pinned/unknown/unlisted) untouched. In allowed-list mode the allowed ladder replaces legacy model-alias selection; fixed type aliases with no classifier fall back to the baseline. Save the chosen effort by `agentId` after `next`.
+- [x] Add `agentEfforts` to the router state, clear it with the other per-agent state. In `stepAgent`, before `next`, use the saved effort; otherwise clamp via `allowedSubagentEffort`. Do not change a subagent's model between its steps.
+- [x] Run focused hook-subagent tests, then the full Claude suite; run `npm run check` and `npm run typecheck`.
+- [x] Commit: `git add claude/hooks/native-router.mjs claude/test/hook-subagents.test.mjs && git commit -m "feat(claude): apply allowed models and effort to subagents"`
 
 ### Task 6: Document the now-real behavior and close the desktop gap
 
 **Files:** `docs/cogumi-auto.md`, `claude/README.md`, `claude/docs/configuration.md`, `codex/README.md`, `codex/docs/configuration.md`, `codex/docs/user-guide.md`, root `README.md`, requirements §6, plus any existing generated docs that quote the old limits.
 
-- [ ] Replace "Codex only displays subagents / Claude subagents are not allow-listed" statements with the concrete S8/R14/L14 behavior, including what passes through, the per-subagent baseline, effort application and desktop surfaces.
-- [ ] Document the Codex whole-home path for desktop and the stale manual-observation limit; do not promise what the live check did not show.
-- [ ] Update requirements status/§6 from implementation evidence: exact commands, counts, host versions, and any live desktop result. Keep unresolved limits explicit.
-- [ ] Commit: `git add README.md docs claude/README.md claude/docs codex/README.md codex/docs && git commit -m "docs: explain routed subagents and desktop support"`
+- [x] Replace "Codex only displays subagents / Claude subagents are not allow-listed" statements with the concrete S8/R14/L14 behavior, including what passes through, the per-subagent baseline, effort application and desktop surfaces.
+- [x] Document the Codex whole-home path for desktop and the stale manual-observation limit; do not promise what the live check did not show.
+- [x] Update requirements status/§6 from implementation evidence: exact commands, counts, host versions, and any live desktop result. Keep unresolved limits explicit.
+- [x] Commit: `git add README.md docs claude/README.md claude/docs codex/README.md codex/docs && git commit -m "docs: explain routed subagents and desktop support"`
 
 ### Task 7: Whole-branch verification, live/smoke attempts and review
 

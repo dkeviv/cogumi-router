@@ -94,13 +94,21 @@ A pair is a candidate only when its model is in the current catalog, its catalog
 
 Auto numbers the tiers micro=0, low=1, medium=2, high=3. It sorts candidates by capability and then array order. For each tier it takes the first unused candidate whose capability is at least the tier number. If none is left, it reuses the strongest candidate so far rather than a weaker unused one, so a higher tier is never less capable; once every candidate is used, the strongest pair repeats. With the default list that gives the four rows above. If Terra is hidden, medium and high both use Sol · high, while the smallest active pair stays micro.
 
-The request's selected model must itself appear in `allowedModels` (any effort for that model), and the request must be an ordinary user main-thread step; otherwise Auto forwards the request unchanged and does not call the classifier. Auto never rewrites a target to a model outside `allowedModels`; if no allowed target fits, the request keeps its model.
+The request's selected model must itself appear in `allowedModels` (any effort for that model). If not, Auto forwards the request unchanged and does not call the classifier. Auto never rewrites a target to a model outside `allowedModels`; if no allowed target fits, the request keeps its model.
 
 In Auto, `routes`, explicit `activities` targets and the modes' explicit route/activity targets do not choose targets: the computed ladder does. Mode policy patches still apply. The built-in mode and activity preferences apply only when the computed ladder exactly matches the shipped default ladder; they may change the effort or model, but the chosen model/effort pair must already be in `allowedModels`; an unlisted pair is unavailable. `mode`, `policy`, `prices`, `cache`, `classifier`, context guards, pins, pause, `/model` and resume work as in Table mode. With no active candidate, Auto forwards the request and calls no classifier.
+
+In Auto, an automatic `thread_spawn` subagent is routed in its own thread under the same allowed ladder and effort ceiling. It has its own state and starts at the smallest active allowed pair, not its parent's current tier. Codex identifies it by `subagent_kind: "thread_spawn"`, `thread_source: "subagent"`, distinct nonempty `thread_id` and `parent_thread_id` fields, and `x-openai-subagent: collab_spawn`. These subagent threads do not appear as top-level sessions. Review, guardian, compaction, memory-consolidation and title threads, missing identity, old metadata shapes, and Table mode pass through unchanged with no classifier call.
 
 If the thread's running model is no longer active or is no longer in `allowedModels`, the next decision leaves it for the chosen tier's Auto route, bypassing the normal move gates. A newly active candidate that leaves the running model valid is still gated normally.
 
 `codex-router setup` writes a starter `{"routingEngine":"auto"}` to a missing router config when it installs a home. It never changes an existing file, prints the would-write in a dry run, and leaves the file on `setup --undo`. To enable Auto in an existing setup, add `routingEngine` and `allowedModels` to that file yourself.
+
+`codex-router setup` is also the Codex desktop path: the Codex surface in
+the ChatGPT app reads the same Codex home and router provider. Its local
+app-server may not expose the daemon's control socket; request metadata
+still supplies routing, while footer settings display depends on that
+observation.
 
 You can also edit the allowed models in the Codex panel's **Policy** screen instead of JSON. Each active catalog model has a clickable max-effort value (cycling through its supported efforts and "not allowed") and a clickable capability value (0 through 3 in 0.5 steps) for every supported effort at or below the max. Raising the max adds the missing lower entries; existing ratings stay. A change that cannot be validated is refused without changing the live config or file. The highest allowed effort is the model's ceiling: no routed target can use a higher or unlisted effort.
 

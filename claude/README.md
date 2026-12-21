@@ -82,6 +82,10 @@ active model:
 
 The list validates with the same rules as the Codex adapter and seeds this
 plugin's Auto capability ratings; models outside the list cannot be picked.
+In Auto it also governs automatically created subagents: at `agent.spawn` it
+chooses their model and effort from the allowed-pair ladder, applies that
+effort to every step, and never routes a type or classifier target outside
+the list. The existing one-model-per-subagent lifetime remains.
 The `/router` pane's **Policy** tab can also edit the list without JSON:
 choose a model's maximum allowed effort (or "not allowed") and set its
 capability rating for every supported effort at or below that ceiling.

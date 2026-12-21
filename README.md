@@ -13,6 +13,10 @@ Claude Code plugin that returns a model and effort from its events. They
 are two adapters in this repository, not one binary. They share the
 `allowedModels` contract below and its rules.
 
+The same paths are used on desktop surfaces: the Claude Code plugin in
+Claude Desktop and VS Code, and Codex in the ChatGPT desktop app through
+`codex-router setup` for its Codex home.
+
 | Host | Directory | Language | Based on |
 | --- | --- | --- | --- |
 | Codex CLI | [`codex/`](codex/) | Go | alexei-led/codex-router v0.14.1 + Auto routing |
@@ -124,8 +128,12 @@ tests. Top-level CI runs the Go tests in `codex/` and the Node tests in
 - The Claude adapter is claude-router 2.0.0 plus the `allowedModels` bridge;
   its Node test suite runs here. Live testing needs a Claude Code at the
   plugin's minimum version.
-- Subagent routing is shown on Codex (`SubagentStart` line) and routed on
-  Claude Code by claude-router. The two hosts do not share runtime code.
+- Automatic subagents are routed in Auto on both hosts under the same
+  `allowedModels` and effort ceiling, with independent route state. Codex
+  routes its `thread_spawn` subagent threads and still shows the
+  `SubagentStart` line; Claude Code chooses an allowed model/effort at spawn
+  and applies it to that agent's steps. Internal review, compaction and
+  other side work passes through. The two hosts do not share runtime code.
 - Like the upstream projects, routing changes models can lose prompt-cache
   reuse and do not guarantee lower usage or better answers.
 

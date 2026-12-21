@@ -39,7 +39,7 @@ flowchart LR
   router -.->|"route in footer"| codex
 ```
 
-The router starts a private Codex app-server and a local proxy. It changes the model and effort in supported requests. Compaction, subagents and requests it cannot parse pass through unchanged. [Architecture details](docs/architecture.md).
+The router starts a private Codex app-server and a local proxy. It changes the model and effort in supported requests. In Auto, automatic `thread_spawn` subagents use the same allowed-model ladder as the main thread; review, compaction and other side work pass through unchanged. [Architecture details](docs/architecture.md).
 
 ## Try it
 
@@ -97,7 +97,7 @@ Early software. Live checks covered Codex 0.162.1 and 0.163.0 on macOS, includin
 
 Switching models can lose prompt-cache reuse. The policy accounts for this, but routing does not guarantee lower usage or better answers. The panel's dollar figures are list-price estimates, not ChatGPT plan billing.
 
-Auto routing keeps codex-router's classifier and policy and builds its ladder only from the models you allow; it is not the complete claude-router demand engine. Subagents are shown in the transcript, not routed.
+Auto routing keeps codex-router's classifier and policy and builds its ladder only from the models you allow; it is not the complete claude-router demand engine. Automatic `thread_spawn` subagents are routed under the same allowed list and effort ceiling, with their own thread state; internal review, compaction and side threads pass through unchanged.
 
 The local proxy carries your ChatGPT credentials. If its process is killed, close the affected Codex session before restarting. Close a home's sessions before undoing setup. [Recovery and security limits](docs/user-guide.md#if-the-router-is-killed).
 

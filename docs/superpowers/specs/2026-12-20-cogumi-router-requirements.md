@@ -1,6 +1,6 @@
 # cogumi-router — Requirements
 
-**Status:** In progress — v1 adds routed automatic subagents and explicit desktop-surface support
+**Status:** Implemented — automated acceptance checks pass; host/version and live limits are in §6
 
 **Date:** 2026-12-20
 
@@ -961,11 +961,25 @@ The automated verification for this baseline is:
 All of these pass for this baseline. Limits that remain are not hidden by
 this document:
 
-- **Live sessions.** Codex Auto has not been live-tested in a Codex
-  session (upstream live checks covered Codex 0.162.1 and 0.163.0). The
-  Claude adapter has been unit-tested only; Claude Code must be at the
-  plugin's 2.1.332 minimum. A local CLI below that version cannot stand in
-  for a live check.
+- **Codex live path.** The whole-home path was exercised in an isolated
+  Codex home with Codex CLI 0.146.0, a local classifier and no shared
+  daemon: the edge routed a real `codex exec` request with four active
+  allowed pairs and rewrote `gpt-5.6-luna` high to low. Upstream then
+  returned the account's usage-limit 429, so no model reply and no
+  automatic subagent could be observed in that run. Source inspection and
+  the host metadata tests confirm 0.146.0 has the subagent fields, but no
+  live subagent session has run yet. Upstream live checks covered Codex
+  0.162.1 and 0.163.0.
+- **Claude Code surface checks.** The desktop-bundled Claude Code 2.1.353
+  validated the plugin manifest and passed 50 in-engine plugin tests (45
+  router, 3 experiment, 2 fork-effort). The Homebrew CLI on this machine is
+  2.1.267, below the plugin's 2.1.332 minimum, and no live model
+  conversation was run. The terminal and graphical `/router` surfaces use
+  the same plugin and hook code.
+- **Desktop apps were not driven as UI.** The checks used the same Claude
+  Code 2.1.353 binary and hooks that Claude Desktop uses, and the Codex
+  whole-home config/edge path with no daemon that a desktop app-server
+  produces. No GUI click-through was recorded.
 - **Host engines are distinct.** Claude keeps claude-router's Auto demand
   engine and Codex keeps its capability ladder. A shared requirement does
   not imply shared runtime code.

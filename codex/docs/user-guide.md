@@ -321,7 +321,7 @@ The panel first selects the session whose directory is the panel's directory or 
 - **State** always has a glyph: `● on`, `↑ ▂▄▆█` (a repeated failure holds a higher tier, drawn as its meter), `‖ paused`, `◐ manual` (you picked a model with `/model`), `? unknown` (a restarted brain holds the route until the next reply), `! state lost` (the brain could not read its saved pauses and pins, so the home is paused until `P` resumes it), `✕ disconnected`.
 - **`○ waiting for the first prompt`**: a router is running, but its Codex has not sent a prompt yet. It has no session to select. It shows under its home with the directory it was started in, or `brain` for a home's brain.
 - **Detail**: the title line shows the session's mode and its source, for example `cost (session)`. Below it, the tier meter, activity and route (`▂▄▆█  debug → gpt-6.2-sol · high`). The reason appears to the right, led by a glyph: `↑` stronger, `↓` cheaper, `=` stays, `…` waits, `!` fault, `⏵` pin, `○` off. Below it, the evidence shows the classifier's score for the tier, goal, phase and effective route activity when a phase is available, then the support the policy weighed (`Jev gave stronger tiers 88% (needs 82%)`). With the classifier off the chip reads `PINS ONLY` and the evidence line gives the exact reason, for example the unset key variable. Other chips: `KEPT` (a decision that left Codex's model in place), `PAUSED`, `MANUAL`, `STATE LOST`.
-- **Pin** buttons, one per tier, each with its meter and name. `▶` marks the tier in use and the pinned tier is reversed. A narrow panel keeps the meters and drops the names. **Session**: replies, switches, the cost against no routing (`−$0.84 (−31%) vs no routing · ≈ list price`) and the strip of routed replies, one cell per `N` replies. Minus is cheaper, plus is dearer. **No routing** is the model Codex asked for on each reply, priced on the same tokens. A `/model` change can make that model differ across replies, so the panel does not imply one model for the whole session. A dollar total appears only when prices cover every eligible reply; otherwise the panel says `N of M replies not priced · no total` and hides the partial subtotal. The figures cover main-thread replies. Subagents and compaction pass through unrouted and are not counted. **Context** and **Cache**: how full the smallest window is and prompt-cache reuse. **Notes**: things to act on, each naming where you change it.
+- **Pin** buttons, one per tier, each with its meter and name. `▶` marks the tier in use and the pinned tier is reversed. A narrow panel keeps the meters and drops the names. **Session**: replies, switches, the cost against no routing (`−$0.84 (−31%) vs no routing · ≈ list price`) and the strip of routed replies, one cell per `N` replies. Minus is cheaper, plus is dearer. **No routing** is the model Codex asked for on each reply, priced on the same tokens. A `/model` change can make that model differ across replies, so the panel does not imply one model for the whole session. A dollar total appears only when prices cover every eligible reply; otherwise the panel says `N of M replies not priced · no total` and hides the partial subtotal. The figures cover main-thread replies. In Auto, each `thread_spawn` subagent is routed in its own thread (not as a sessions row); its replies and cost are outside the main figure. Compaction and internal side threads pass through unrouted. **Context** and **Cache**: how full the smallest window is and prompt-cache reuse. **Notes**: things to act on, each naming where you change it.
 
 At 120 columns or wider, the list and detail sit side by side. An accent bar `▎` marks the focused side:
 
@@ -419,10 +419,18 @@ A `/model` pick in Codex starts a manual hold for that session. The panel shows 
 These requests go out unchanged, with no classifier call:
 
 - compaction (`/compact` or automatic)
-- subagent steps
+- internal subagent work: review, guardian, memory consolidation and other side-thread kinds
 - Codex's own side threads, such as the one that writes the thread title after your first prompt
 - requests whose turn metadata is missing or unreadable, or whose model is not in Codex's model catalog
 - in Auto, requests whose selected model is not in `allowedModels`, and requests while no allowed pair is active
+
+An automatically created `thread_spawn` subagent is different: in Auto it is
+routed through the same allowed-model ladder and effort ceiling as the main
+thread, with its own state. It starts on the smallest active allowed pair
+and never inherits the parent thread's tier. Its request must identify it as
+a `thread_spawn` subagent with its own thread id (see
+[architecture](architecture.md#routing-decisions)). Requests without that
+complete identity stay unchanged.
 
 ### Context guard
 
@@ -456,7 +464,7 @@ The plugin's `SubagentStart` hook also shows the subagent that just started, wit
 subagent Explore a1 · gpt-6-luna
 ```
 
-This is display only. The router does not change or route subagent requests. Missing parts are left out; with no type, identifier or model the hook prints `{}` like any other empty hook answer. The hook is bounded and fail-open like the route line.
+This hook is display only. Routing is done by the proxy: an automatic `thread_spawn` subagent is routed in Auto under the same `allowedModels`/effort rules as the main thread. Missing parts are left out; with no type, identifier or model the hook prints `{}` like any other empty hook answer. The hook is bounded and fail-open like the route line.
 
 The footer already shows the model. The hook adds the reason, for its own session only. Under `codex-router`, it reaches the router through `CODEX_ROUTER_CONTROL`, which the router sets. Otherwise it looks in the registry for a router of its Codex home that runs its thread. It answers within 200 ms and exits 0 even when no router is running.
 
