@@ -174,6 +174,7 @@ type review struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
+	ask    classifier.Asker
 	upTo   int
 	input  responses.Context
 	ready  bool
@@ -989,7 +990,7 @@ func (e *Engine) decideLater(st *step) (Decision, *review) {
 	every := st.policy.ReviewEveryRequests
 	if every > 0 && e.askerFor(th) != nil && !th.turnPinned && th.review == nil && th.requests-th.reviewedAt >= every {
 		ctx, cancel := context.WithTimeout(context.Background(), st.cfg.DecideTimeout())
-		job = &review{ctx: ctx, cancel: cancel, done: make(chan struct{}), upTo: st.facts.Items, input: st.req.Context()}
+		job = &review{ctx: ctx, cancel: cancel, done: make(chan struct{}), ask: e.askerFor(th), upTo: st.facts.Items, input: st.req.Context()}
 		th.review, th.reviewedAt = job, th.requests
 	}
 	return e.finish(st, cur), job
@@ -1019,7 +1020,7 @@ func (e *Engine) startReview(th *thread, job *review, in classifier.Input) {
 					e.log.Error("classifier review failed", "thread", th.id, "panic", panicText(r))
 				}
 			}()
-			if a, err := e.askerFor(th).Ask(job.ctx, in); err == nil {
+			if a, err := job.ask.Ask(job.ctx, in); err == nil {
 				advice = &a
 			} else {
 				e.log.Warn("classifier review failed", "thread", th.id, "code", err.Error())

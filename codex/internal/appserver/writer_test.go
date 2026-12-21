@@ -432,3 +432,113 @@ func TestSettingsWriterRestoreWritesPastTheCurrentRoute(t *testing.T) {
 		}
 	})
 }
+
+func TestSettingsWriterForgetKeepsAnInFlightSendFromRestoringState(t *testing.T) {
+	sol := config.Route{Model: "gpt-6-sol", Effort: config.EffortMedium}
+	api := &gatedAPI{fakeAPI: &fakeAPI{written: make(chan struct{}, 8)}, started: make(chan struct{}), release: make(chan struct{})}
+	w := NewSettingsWriter(slog.New(slog.DiscardHandler), false)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		w.Run(ctx, api)
+		close(done)
+	}()
+	w.Enqueue("t", sol)
+	select {
+	case <-api.started:
+	case <-time.After(waitFor):
+		t.Fatal("no settings write")
+	}
+
+	forgotten := make(chan struct{})
+	go func() {
+		w.Forget("t")
+		close(forgotten)
+	}()
+	deadline := time.Now().Add(waitFor)
+	for {
+		w.mu.Lock()
+		invalidated := w.generation["t"] != 0
+		w.mu.Unlock()
+		if invalidated {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Forget did not invalidate the in-flight generation")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	select {
+	case <-forgotten:
+		t.Fatal("Forget returned while the settings send was in flight")
+	default:
+	}
+	api.release <- struct{}{}
+	select {
+	case <-api.written:
+	case <-time.After(waitFor):
+		t.Fatal("no settings write")
+	}
+	select {
+	case <-forgotten:
+	case <-time.After(waitFor):
+		t.Fatal("Forget did not return after the in-flight write finished")
+	}
+
+	w.Enqueue("t", sol)
+	select {
+	case <-api.started:
+	case <-time.After(waitFor):
+		t.Fatal("Forget left stale current state: the same route was not written again")
+	}
+	api.release <- struct{}{}
+	select {
+	case <-api.written:
+	case <-time.After(waitFor):
+		t.Fatal("no settings write after Forget")
+	}
+	cancel()
+	<-done
+}
+
+func TestSettingsWriterForgetInvalidatesAQueuedWriteDuringResume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sol := config.Route{Model: "gpt-6-sol", Effort: config.EffortMedium}
+		api := &resumeGatedAPI{
+			fakeAPI:       &fakeAPI{written: make(chan struct{}, 8)},
+			resumeStarted: make(chan struct{}),
+			resumeRelease: make(chan struct{}),
+		}
+		w := NewSettingsWriter(slog.New(slog.DiscardHandler), true)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			w.Run(ctx, api)
+			close(done)
+		}()
+		w.Enqueue("t", sol)
+		select {
+		case <-api.resumeStarted:
+		case <-time.After(waitFor):
+			t.Fatal("no resume")
+		}
+		forgotten := make(chan struct{})
+		go func() {
+			w.Forget("t")
+			close(forgotten)
+		}()
+		select {
+		case <-forgotten:
+		case <-time.After(waitFor):
+			t.Fatal("Forget blocked behind an in-flight resume")
+		}
+		api.resumeRelease <- struct{}{}
+		synctest.Wait()
+		cancel()
+		<-done
+
+		if want := []string{"resume t"}; !slices.Equal(api.calls, want) {
+			t.Errorf("calls = %q, want %q: Forget must invalidate the queued update", api.calls, want)
+		}
+	})
+}

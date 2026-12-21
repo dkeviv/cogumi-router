@@ -160,16 +160,30 @@ func (w *SettingsWriter) gate(thread string) *sync.Mutex {
 	return g
 }
 
-// Forget drops everything known about thread, queued write included.
+// Forget invalidates any popped write for thread and drops its route state.
+// The generation stays as a tombstone: a job popped before Forget must not
+// match a later missing entry at zero. The gate waits out a send that already
+// passed its generation check, then clears anything it wrote.
 func (w *SettingsWriter) Forget(thread string) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.generation[thread]++
+	w.dropLocked(thread)
+	w.mu.Unlock()
+
+	gate := w.gate(thread)
+	gate.Lock()
+	defer gate.Unlock()
+	w.mu.Lock()
+	w.dropLocked(thread)
+	w.mu.Unlock()
+}
+
+func (w *SettingsWriter) dropLocked(thread string) {
 	delete(w.queue, thread)
 	w.order = slices.DeleteFunc(w.order, func(t string) bool { return t == thread })
 	delete(w.current, thread)
 	delete(w.wanted, thread)
 	delete(w.resumed, thread)
-	delete(w.generation, thread)
 	delete(w.echoes, thread)
 }
 
@@ -215,9 +229,9 @@ func (w *SettingsWriter) write(ctx context.Context, api API, thread string, r co
 		var rpcErr *RPCError
 		switch _, err := api.Resume(ctx, thread); {
 		case err == nil:
-			w.markResumed(thread)
+			w.markResumed(thread, generation)
 		case errors.As(err, &rpcErr):
-			w.markResumed(thread)
+			w.markResumed(thread, generation)
 			w.log.Info("appserver-resume-skipped", "thread", thread, "code", rpcErr.Code)
 		default:
 			w.log.Warn("appserver-resume-failed", "thread", thread, "err", err)
@@ -246,8 +260,10 @@ func (w *SettingsWriter) sameGeneration(thread string, generation uint64) bool {
 	return w.generation[thread] == generation
 }
 
-func (w *SettingsWriter) markResumed(thread string) {
+func (w *SettingsWriter) markResumed(thread string, generation uint64) {
 	w.mu.Lock()
-	w.resumed[thread] = true
-	w.mu.Unlock()
+	defer w.mu.Unlock()
+	if w.generation[thread] == generation {
+		w.resumed[thread] = true
+	}
 }

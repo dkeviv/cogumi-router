@@ -557,6 +557,53 @@ test('allowedModels classify spawn skips the classifier when availableModels lea
   assert.equal(bodies.length, 0);
 });
 
+test('allowedModels rechecks availableModels after the classifier wait', async () => {
+  const h = await startedAllowed(
+    {
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'sonnet', effort: 'high', capability: 2 },
+      ],
+      subagentRouting: 'on',
+    },
+    'claude-haiku-5-5',
+  );
+  h.http(async () => {
+    h.settings({ availableModels: ['claude-opus-5-5'] });
+    return { ok: true, status: 200, text: JSON.stringify(HARD), headers: {} };
+  });
+
+  const input = spawnInput({ subagentType: 'general-purpose' });
+  const { sent } = await h.spawn(input);
+
+  assert.deepEqual(sent, input);
+});
+
+test('allowedModels passes through when settings become unreadable during the classifier wait', async () => {
+  const h = await startedAllowed(
+    {
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'sonnet', effort: 'high', capability: 2 },
+      ],
+      subagentRouting: 'on',
+    },
+    'claude-haiku-5-5',
+  );
+  let reads = 0;
+  h.$.settings.read = async () => {
+    reads += 1;
+    if (reads === 1) return {};
+    throw new Error('settings became unreadable');
+  };
+  h.http(async () => ({ ok: true, status: 200, text: JSON.stringify(HARD), headers: {} }));
+
+  const input = spawnInput({ subagentType: 'general-purpose' });
+  const { sent } = await h.spawn(input);
+
+  assert.deepEqual(sent, input);
+});
+
 test('allowedModels source gate blocks a spawn after /router on leaves the session model unlisted', async () => {
   const h = harness(JEV_KEY);
   h.files.set(

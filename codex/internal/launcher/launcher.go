@@ -219,6 +219,12 @@ func (s *sink) RestoreWrite(thread string, r config.Route) {
 	s.writer.Restore(thread, r)
 }
 
+// ForgetWrites drops the settings writer's per-thread state after the engine
+// evicts a thread.
+func (s *sink) ForgetWrites(thread string) {
+	s.writer.Forget(thread)
+}
+
 func (s *sink) OnSnapshot(snap route.Snapshot) {
 	if c := s.ctl.Load(); c != nil {
 		c.Publish(snap)

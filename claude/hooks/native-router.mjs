@@ -3866,20 +3866,21 @@ async function decideSpawn($, router, cfg, e, definition, signal) {
   let failed = false;
   let advice = null;
   const allowedMode = cfg.routingEngine === 'auto' && Array.isArray(cfg.allowedModels) && cfg.allowedModels.length > 0;
+  const classifies = alias === CLASSIFY;
   /** @type {Awaited<ReturnType<typeof $.settings.read>> | null} */
-  const settings = allowedMode ? await $.settings.read().catch(() => null) : null;
+  const preflightSettings = allowedMode ? await $.settings.read().catch(() => null) : null;
   /** @type {ReturnType<typeof allowedSubagentPairs> | null} */
   let allowedPairs = null;
   if (allowedMode) {
     // An unavailable allowed pair is a pass-through before anything is sent to
     // the classifier: its task text must not leave in a no-target state.
-    if (!settings) return { choice: 'core', model: null, failed };
+    if (!preflightSettings) return { choice: 'core', model: null, failed };
     allowedPairs = allowedSubagentPairs(cfg).filter((candidate) =>
-      isModelAllowed(candidate.model, settings.availableModels, e.parentModel),
+      isModelAllowed(candidate.model, preflightSettings.availableModels, e.parentModel),
     );
     if (allowedPairs.length === 0) return { choice: 'core', model: null, failed };
   }
-  if (alias === CLASSIFY) {
+  if (classifies) {
     const entry = activeClassifier(cfg);
     const credentials = await resolveCredentials(entry, (name) => settingOf($, router, name));
     // The wait delays the subagent's start, so it is the classifier's deadline capped at SPAWN_DEADLINE_MS.
@@ -3899,8 +3900,21 @@ async function decideSpawn($, router, cfg, e, definition, signal) {
     failed = !result.advice;
   }
   // Settings that cannot be read may hold an availableModels list, so the model is not sent.
-  const resolvedSettings = settings ?? (await $.settings.read().catch(() => null));
-  if (!resolvedSettings) return { choice: 'core', model: null, failed };
+  const rereadSettings = allowedMode && classifies;
+  const settings = allowedMode
+    ? rereadSettings
+      ? await $.settings.read().catch(() => null)
+      : preflightSettings
+    : await $.settings.read().catch(() => null);
+  if (!settings) return { choice: 'core', model: null, failed };
+  if (rereadSettings) {
+    // The classifier wait can outlive a settings change. Re-filter against the
+    // live list so a now-unavailable pair is never sent.
+    allowedPairs = allowedSubagentPairs(cfg).filter((candidate) =>
+      isModelAllowed(candidate.model, settings.availableModels, e.parentModel),
+    );
+    if (allowedPairs.length === 0) return { choice: 'core', model: null, failed };
+  }
   let model;
   let effort;
   if (allowedPairs !== null) {
@@ -3914,7 +3928,7 @@ async function decideSpawn($, router, cfg, e, definition, signal) {
   } else {
     // The full id, not an alias: a family alias would resolve to the parent's exact model when the families match.
     model = alias ? cfg.models[alias].id : null;
-    if (!model || !isModelAllowed(model, resolvedSettings.availableModels, e.parentModel))
+    if (!model || !isModelAllowed(model, settings.availableModels, e.parentModel))
       return { choice: 'core', model: null, failed };
   }
   // The router's own override is suppressed when its chosen model is held out right now: the spawn keeps Claude
