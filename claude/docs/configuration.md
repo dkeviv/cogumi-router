@@ -653,8 +653,9 @@ modelRouting: auto
 With an `allowedModels` list in Auto, classifier failure, a blocked model
 or no advice falls back to the smallest active allowed pair instead of
 Claude Code's model (if one exists; otherwise the spawn passes through).
-`availableModels` and a held-out model still filter the allowed pairs before
-the ladder chooses.
+`availableModels` filters the allowed pairs before the ladder chooses. If
+the chosen model is held out after a failure, the spawn keeps Claude Code's
+model, as it did before `allowedModels`.
 
 ## Accounts and fallback chains
 

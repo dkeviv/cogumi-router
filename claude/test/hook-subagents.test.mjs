@@ -560,3 +560,39 @@ test('allowedModels does not change a subagent step in Table mode', async () => 
   await drain(h.step({ ...step, agentId: 'table-step', model: 'claude-haiku-5-5', effort: 'max' }));
   assert.equal(h.requests.at(-1).effort, 'max');
 });
+
+test('allowedModels keeps Claude Code effort when subagent routing is off or the session is manual', async () => {
+  const off = await startedAllowed({ subagentRouting: 'off' });
+  await drain(off.step({ ...step, agentId: 'a1', model: 'claude-haiku-5-5', effort: 'max' }));
+  assert.equal(off.requests.at(-1).effort, 'max');
+
+  const manual = await startedAllowed();
+  await manual.event('command.run', { command: 'router', args: 'off' });
+  await drain(manual.step({ ...step, agentId: 'a1', model: 'claude-haiku-5-5', effort: 'max' }));
+  assert.equal(manual.requests.at(-1).effort, 'max');
+});
+
+test('allowedModels revalidates a saved subagent effort after the config is reloaded', async () => {
+  const h = await startedAllowed({
+    allowedModels: [
+      { model: 'opus', effort: 'medium', capability: 0 },
+      { model: 'opus', effort: 'high', capability: 1 },
+    ],
+    subagentRouting: 'on',
+  });
+  answering(h, HARD);
+  const { sent } = await h.spawn(spawnInput({ subagentType: 'general-purpose' }));
+  assert.equal(sent.model, 'claude-opus-5-5');
+
+  h.files.set(
+    CONFIG,
+    JSON.stringify({
+      routingEngine: 'auto',
+      allowedModels: [{ model: 'opus', effort: 'medium', capability: 0 }],
+      subagentRouting: 'on',
+    }),
+  );
+  await h.event('session.start', { cwd: '/fixture' });
+  await drain(h.step({ ...step, agentId: 'a1', model: 'claude-opus-5-5', effort: 'max' }));
+  assert.equal(h.requests.at(-1).effort, 'medium');
+});

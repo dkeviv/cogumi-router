@@ -65,7 +65,7 @@ host process.
 - **Equal-capability ties use list order for the new subagent ladder.**
   Both hosts take the earlier `allowedModels` entry when capability is
   equal. The no-order tie rule in S1/S3 applies to Claude's native Auto
-  math markup, not to this capability-demand ladder; L14 records the
+  ranking (its price and cost rules), not to this capability-demand ladder; L14 records the
   exception. This matches Codex's R1 and is deterministic.
 - **An explicit model that is not in the list is untouched.** It has no
   allowed pairs and therefore no allowed effort ceiling to enforce. Only

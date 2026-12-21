@@ -4015,10 +4015,15 @@ async function subagentTtlOf($) {
 // A subagent's step runs exactly as Claude Code sent it: a model switch between its steps would rewrite its context
 // cold. Its reply is added to its spawn record; the record never breaks the step.
 async function* stepAgent($, router, e, next) {
-  const effort =
-    router.config.routingEngine === 'auto'
-      ? (router.agentEfforts.get(e.agentId) ?? allowedSubagentEffort(router.config, e.model, e.effort))
-      : null;
+  let effort = null;
+  const hasAllowed = Array.isArray(router.config.allowedModels) && router.config.allowedModels.length > 0;
+  if (hasAllowed && router.config.routingEngine === 'auto' && router.config.subagentRouting !== 'off') {
+    const view = router.view ?? (await readView($, router));
+    if (view.phase !== 'unavailable' && (await modeOf($, router, view.mode)) !== 'manual') {
+      const chosen = router.agentEfforts.get(e.agentId);
+      effort = allowedSubagentEffort(router.config, e.model, chosen ?? e.effort);
+    }
+  }
   const stepInput = effort != null && effort !== e.effort ? { ...e, effort } : e;
   // The model this agent's request ran, for a failure's hold: StopFailure names no model and `lastRequested` is the
   // main conversation's request.
