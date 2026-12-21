@@ -972,10 +972,10 @@ this document:
   0.162.1 and 0.163.0.
 - **Claude Code surface checks.** The desktop-bundled Claude Code 2.1.353
   validated the plugin manifest and passed 50 in-engine plugin tests (45
-  router, 3 experiment, 2 fork-effort). The Homebrew CLI on this machine is
-  2.1.267, below the plugin's 2.1.332 minimum, and no live model
-  conversation was run. The terminal and graphical `/router` surfaces use
-  the same plugin and hook code.
+  router, 3 experiment, 2 fork-effort); the full Node suite has 4518 passing
+  tests. The Homebrew CLI on this machine is 2.1.267, below the plugin's
+  2.1.332 minimum, and no live model conversation was run. The terminal
+  and graphical `/router` surfaces use the same plugin and hook code.
 - **Desktop apps were not driven as UI.** The checks used the same Claude
   Code 2.1.353 binary and hooks that Claude Desktop uses, and the Codex
   whole-home config/edge path with no daemon that a desktop app-server

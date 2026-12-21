@@ -56,13 +56,13 @@
 
 ### Task 3: Route Codex subagents through Auto, with their own state
 
-**Interfaces:** `Engine.Decide` accepts both `KindUserStep` and `KindSubagentStep`; a thread record gets a `subagent bool`. A fresh subagent uses the active plan's `micro` route as its native/incumbent baseline when that route exists. `Engine.sessions()` and `latest()` skip subagent threads. Source-model eligibility and the Auto plan stay unchanged.
+**Interfaces:** `Engine.Decide` accepts both `KindUserStep` and `KindSubagentStep`; a thread record gets a `subagent bool`. On its first routed step a subagent uses the active plan's `micro` route as the incumbent baseline, without overwriting `th.native` (which remains what Codex actually sent). `Engine.sessions()` and `latest()` skip subagent threads. Source-model eligibility and the Auto plan stay unchanged.
 
 **Files:** `codex/internal/route/engine.go`, `codex/internal/route/sessions.go`, `codex/internal/route/snapshot.go`, new `codex/internal/route/subagent_test.go`.
 
 - [x] Write failing tests with a `subagentMeta(thread, parent, turn)` helper: a fresh subagent on an allowed source with `micro` advice takes the smallest active allowed pair even when its source request is a stronger allowed pair; a `high` advice takes the corresponding allowed plan route; a source outside `allowedModels` passes without a classifier call; no active pair passes; table mode passes; a routed subagent leaves `SnapshotFor("main")` stats, votes and route untouched and is absent from `Sessions()`; `latest()` is still the main thread; no `SubagentStart` or internal side-thread behavior changes.
 - [x] Run `go test ./internal/route` and confirm the new tests fail (currently every subagent request is passthrough).
-- [x] In `Decide`, branch on the classification: passthrough and table-mode subagent pass; otherwise admit `KindUserStep` and `KindSubagentStep`. Mark `th.subagent` in `begin`. For a fresh subagent, initialise its native route/tier from `cfg.Routes[config.TierMicro]` (the effective Auto plan), after the ordinary source gate; do not change the main-thread initialisation. Exclude `subagent` from `sessions()` and `latest()`.
+- [x] In `Decide`, branch on the classification: passthrough and table-mode subagent pass; otherwise admit `KindUserStep` and `KindSubagentStep`. Mark `th.subagent` in `begin`. On the first routed step of a subagent, make the effective plan's micro route the incumbent baseline in `decideFirst` (leaving `th.native` as the host's original), after the ordinary source gate; do not change the main-thread initialisation. Exclude `subagent` from `sessions()` and `latest()`.
 - [x] Re-run `go test ./internal/route` — pass. Run the package's existing race tests if touched.
 - [x] Commit: `git add codex/internal/route && git commit -m "feat(codex): route subagent threads under the allowed-model ladder"`
 
@@ -105,8 +105,27 @@
 
 ### Task 7: Whole-branch verification, live/smoke attempts and review
 
-- [ ] Run the Codex full suite: `cd codex && go test -count=1 ./...`, `go test -count=1 -race ./...`, `go vet ./...`, the architecture test, and the formatter/linter available in `.cache`; run `make vuln` if available.
-- [ ] Run the Claude full suite: `cd claude && npm test`, `npm run check`, `npm run typecheck`; plugin validation at the supported Claude Code version if available (record the version instead of papering over a local old CLI).
-- [ ] Attempt a real Codex smoke test against an isolated home/session using the installed host version; if the desktop app can be pointed at the test home without disturbing the user, capture the provider/thread result. Record exact paths/version/outcome. Do not change the user's ~/.codex silently.
-- [ ] Dispatch a fresh reviewer on the whole diff against the requirements. Fix real findings, with a failing regression test first; re-run the affected suites and the full gate.
+- [x] Run the Codex full suite: `cd codex && go test -count=1 ./...`, `go test -count=1 -race ./...`, `go vet ./...`, the architecture test, and the formatter/linter available in `.cache`; run `make vuln` if available.
+- [x] Run the Claude full suite: `cd claude && npm test`, `npm run check`, `npm run typecheck`; plugin validation at the supported Claude Code version if available (record the version instead of papering over a local old CLI).
+- [x] Attempt a real Codex smoke test against an isolated home/session using the installed host version; if the desktop app can be pointed at the test home without disturbing the user, capture the provider/thread result. Record exact paths/version/outcome. Do not change the user's ~/.codex silently.
+- [x] Dispatch a fresh reviewer on the whole diff against the requirements. Fix real findings, with a failing regression test first; re-run the affected suites and the full gate.
 - [ ] Commit any review fixes and push. Final report gives the requirement summary, commit range, verification evidence and any remaining desktop/live limits.
+
+## Execution notes
+
+- The full-ladder review during execution found that selecting a demand route
+  must build all four tiers first (lower tiers consume allowed pairs). Fixed
+  in `5f7b27b` with pure tests; it matches Codex R1's "remaining pair" rule.
+- The fresh reviewer's four Important findings were reproduced and fixed in
+  `961ee9f` (Codex: `e.cfg` data race; lost baseline after a passed-through
+  first turn) and `2abf65f` (Claude: effort rewrite ignored the
+  subagentRouting/manual gate; a saved effort could exceed an edited list).
+- Codex live smoke: isolated home, Codex CLI 0.146.0, local classifier, no
+  daemon. The whole-home edge routed a real `codex exec` request (4 active
+  allowed pairs, high → low), then upstream returned the account usage-limit
+  429. No model reply or live subagent run followed. The isolated home and
+  its temporary services were removed.
+- Claude: full suite 4518 pass; `npm run check` and `npm run typecheck` pass.
+  Desktop-bundled Claude Code 2.1.353 passed plugin validation and 50
+  in-engine plugin tests. No live model conversation was run; the Homebrew
+  CLI 2.1.267 is below the plugin's 2.1.332 minimum.
