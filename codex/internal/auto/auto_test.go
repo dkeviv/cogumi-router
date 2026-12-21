@@ -192,14 +192,17 @@ func TestIsActivePairChecksTheEffort(t *testing.T) {
 	if !IsActivePair(cfg, cat, config.Route{Model: "gpt-6-luna", Effort: config.EffortMedium}) {
 		t.Fatal("allowed, visible, supported pair rejected")
 	}
+	if !IsActivePair(cfg, cat, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortMedium}) {
+		t.Fatal("rated allowed pair rejected")
+	}
 	if IsActivePair(cfg, cat, config.Route{Model: "gpt-6-luna", Effort: "max"}) {
 		t.Fatal("unsupported effort accepted")
 	}
-	if !IsActivePair(cfg, cat, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortHigh}) {
-		t.Fatal("another supported effort of an allowed model rejected")
+	if IsActivePair(cfg, cat, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortHigh}) {
+		t.Fatal("unrated effort of an allowed model accepted")
 	}
 	cfg.AllowedModels = []config.AllowedModel{{Model: "gpt-6-luna", Effort: config.EffortMedium, Capability: 0}}
-	if IsActivePair(cfg, cat, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortHigh}) {
+	if IsActivePair(cfg, cat, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortMedium}) {
 		t.Fatal("a model outside allowedModels accepted")
 	}
 }

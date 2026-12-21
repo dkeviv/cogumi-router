@@ -99,12 +99,17 @@ func IsActiveAllowed(cfg config.Config, cat catalog.Catalog, model string) bool 
 	return IsAllowed(cfg, model) && cat.Active(model)
 }
 
-// IsActivePair reports whether r is a usable Auto target: its model is
-// allowed by model slug, present and visible in cat, and the catalog accepts
-// the effort. The effort need not be one of the allowed seed pairs, because
-// built-in preferences may change the effort of an allowed model.
+// IsActivePair reports whether r is a usable Auto target: its exact
+// model/effort pair is allowed, the model is present and visible in cat, and
+// the catalog accepts the effort. A built-in preference cannot add an effort
+// above the model's allowed pairs: the highest allowed effort is a ceiling.
 func IsActivePair(cfg config.Config, cat catalog.Catalog, r config.Route) bool {
-	return IsAllowed(cfg, r.Model) && cat.Active(r.Model) && cat.SupportsEffort(r.Model, r.Effort)
+	for _, m := range cfg.AllowedModels {
+		if m.Model == r.Model && m.Effort == r.Effort {
+			return cat.Active(r.Model) && cat.SupportsEffort(r.Model, r.Effort)
+		}
+	}
+	return false
 }
 
 // Effective returns the config the engine should use for this decision. Table
