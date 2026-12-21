@@ -125,7 +125,7 @@ func (e *Engine) latest() *thread {
 	var best *thread
 	for el := e.lru.Front(); el != nil; el = el.Next() {
 		th := el.Value.(*thread)
-		if !th.lastActive.IsZero() && (best == nil || th.lastActive.After(best.lastActive)) {
+		if !th.subagent && !th.lastActive.IsZero() && (best == nil || th.lastActive.After(best.lastActive)) {
 			best = th
 		}
 	}

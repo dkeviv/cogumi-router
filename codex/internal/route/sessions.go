@@ -102,6 +102,9 @@ func (e *Engine) sessions() []SessionInfo {
 	var out []SessionInfo
 	latest, now := e.latest(), e.now()
 	for _, th := range e.all() {
+		if th.subagent {
+			continue
+		}
 		intent := th.paused || th.manual || th.pin != nil
 		if th.lastActive.IsZero() {
 			// A restored intent thread has no activity in this process yet.

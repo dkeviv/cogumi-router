@@ -92,6 +92,9 @@ type Engine struct {
 type thread struct {
 	id   string
 	step sync.Mutex
+	// subagent is a thread_spawn child: routed with Auto, but kept out of the
+	// top-level session list and initialised at the Auto baseline.
+	subagent bool
 
 	native       config.Route // Codex's own route: what it sent first, or the user's /model pick
 	nativePicked bool         // a /model pick remains the routing baseline until a routed step replaces it
@@ -448,7 +451,9 @@ func (e *Engine) Decide(ctx context.Context, req *responses.Request, m responses
 		return responses.Rewrite{}, false
 	}
 	key := threadKey(m)
-	if responses.Classify(m) != responses.KindUserStep || key == "" {
+	kind := responses.Classify(m)
+	if (kind != responses.KindUserStep && kind != responses.KindSubagentStep) || key == "" ||
+		kind == responses.KindSubagentStep && e.cfg.RoutingEngine != config.RoutingEngineAuto {
 		e.passThrough(m)
 		return responses.Rewrite{}, false
 	}
@@ -566,6 +571,9 @@ func (e *Engine) resetHistory(th *thread, items int) {
 func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, proj projectRead) (*step, *Decision, *review, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if responses.Classify(m) == responses.KindSubagentStep {
+		th.subagent = true
+	}
 	now := e.now()
 	cat := e.cat.Current()
 	cfg, autoOK := e.effectiveConfig(cat)
@@ -583,6 +591,16 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 	case th.native.Model == "":
 		th.native, th.lastWritten, th.footer = original, original, original
 		th.tier, th.activity = cellForModel(cfg, original)
+		if th.subagent {
+			// A subagent is new work, not a continuation of its parent's
+			// route. Start from the active Auto baseline (the smallest
+			// active allowed pair), whatever stronger allowed model the
+			// parent happened to hand down.
+			if r, ok := cfg.Routes[config.TierMicro]; ok && r.Model != "" {
+				th.native, th.lastWritten, th.footer = r, r, r
+				th.tier, th.activity = config.TierMicro, ""
+			}
+		}
 		if e.holdUnseeded && inConversation(req.Input) {
 			th.held = true
 			e.log.Info("route held unseeded", "thread", th.id, "tier", th.tier, "model", original.Model, "effort", original.Effort)
