@@ -193,7 +193,12 @@ func (e *Engine) snapshot(th *thread, now time.Time) Snapshot {
 		for _, tier := range config.Tiers {
 			cell := RouteCell{Tier: tier, Activity: activity, Source: routeSource(cfg, previewMode, tier, activity)}
 			if routeStep == nil {
-				cell.Route = activeAutoRoute(cfg, cat, tier, target(cfg, previewMode, tier, activity, "", levelsIn(cat)))
+				preferred := target(cfg, previewMode, tier, activity, "", levelsIn(cat))
+				cell.Route = activeAutoRoute(cfg, cat, tier, preferred)
+				if preferred != cell.Route {
+					p := preferred
+					cell.Preferred = &p
+				}
 			} else {
 				plan := e.planRoute(routeStep, previewMode, tier, activity)
 				cell.Route, cell.Eligible = plan.route, plan.eligible

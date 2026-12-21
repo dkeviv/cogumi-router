@@ -433,8 +433,9 @@ func TestSettingsWriterRestoreWritesPastTheCurrentRoute(t *testing.T) {
 	})
 }
 
-func TestSettingsWriterForgetKeepsAnInFlightSendFromRestoringState(t *testing.T) {
+func TestSettingsWriterForgetInvalidatesAnInFlightSend(t *testing.T) {
 	sol := config.Route{Model: "gpt-6-sol", Effort: config.EffortMedium}
+	luna := config.Route{Model: "gpt-6-luna", Effort: config.EffortLow}
 	api := &gatedAPI{fakeAPI: &fakeAPI{written: make(chan struct{}, 8)}, started: make(chan struct{}), release: make(chan struct{})}
 	w := NewSettingsWriter(slog.New(slog.DiscardHandler), false)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -455,24 +456,13 @@ func TestSettingsWriterForgetKeepsAnInFlightSendFromRestoringState(t *testing.T)
 		w.Forget("t")
 		close(forgotten)
 	}()
-	deadline := time.Now().Add(waitFor)
-	for {
-		w.mu.Lock()
-		invalidated := w.generation["t"] != 0
-		w.mu.Unlock()
-		if invalidated {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("Forget did not invalidate the in-flight generation")
-		}
-		time.Sleep(time.Millisecond)
-	}
 	select {
 	case <-forgotten:
-		t.Fatal("Forget returned while the settings send was in flight")
-	default:
+	case <-time.After(waitFor):
+		t.Fatal("Forget blocked behind an in-flight settings send")
 	}
+	// A new route may be queued for this id while the old send is in flight.
+	w.Enqueue("t", luna)
 	api.release <- struct{}{}
 	select {
 	case <-api.written:
@@ -480,25 +470,28 @@ func TestSettingsWriterForgetKeepsAnInFlightSendFromRestoringState(t *testing.T)
 		t.Fatal("no settings write")
 	}
 	select {
-	case <-forgotten:
-	case <-time.After(waitFor):
-		t.Fatal("Forget did not return after the in-flight write finished")
-	}
-
-	w.Enqueue("t", sol)
-	select {
 	case <-api.started:
 	case <-time.After(waitFor):
-		t.Fatal("Forget left stale current state: the same route was not written again")
+		t.Fatal("the fresh route was not sent after Forget")
+	}
+	w.mu.Lock()
+	current, echoes := w.current["t"], slices.Clone(w.echoes["t"])
+	w.mu.Unlock()
+	if current != (config.Route{}) || len(echoes) != 0 {
+		t.Fatalf("the forgotten in-flight send repopulated state: current=%+v echoes=%+v", current, echoes)
 	}
 	api.release <- struct{}{}
 	select {
 	case <-api.written:
 	case <-time.After(waitFor):
-		t.Fatal("no settings write after Forget")
+		t.Fatal("no settings write")
 	}
 	cancel()
 	<-done
+
+	if want := []string{"update t gpt-6-sol/medium", "update t gpt-6-luna/low"}; !slices.Equal(api.calls, want) {
+		t.Errorf("calls = %q, want %q", api.calls, want)
+	}
 }
 
 func TestSettingsWriterForgetInvalidatesAQueuedWriteDuringResume(t *testing.T) {

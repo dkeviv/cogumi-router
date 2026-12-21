@@ -236,8 +236,18 @@ func TestAutoBuiltInPreferenceStaysInsideAllowedPairs(t *testing.T) {
 			h := newHarness(t, cfg)
 			h.asker.script(answer(tc.advice))
 
-			if got := h.engine.Snapshot().Routes[config.TierMedium]; got != terraMedium() {
+			snap := h.engine.Snapshot()
+			if got := snap.Routes[config.TierMedium]; got != terraMedium() {
 				t.Fatalf("home preview = %+v, want only the active allowed plan route %+v", got, terraMedium())
+			}
+			explained := false
+			for _, cell := range snap.RouteCells {
+				if cell.Preferred != nil && cell.Route == terraMedium() && *cell.Preferred != cell.Route {
+					explained = true
+				}
+			}
+			if !explained {
+				t.Fatal("home preview hides the unavailable preferred route")
 			}
 			rw, ok := h.decide(req(autoLunaHigh(), userMsg(secretPrompt)), meta("th", "t1"))
 

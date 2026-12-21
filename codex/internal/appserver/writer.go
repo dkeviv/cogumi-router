@@ -33,6 +33,10 @@ type SettingsWriter struct {
 	// generation changes on Discard. A write popped before the discard
 	// checks it before sending and will not write the dropped route.
 	generation map[string]uint64
+	// capture marks a Discard that still needs the route of a send that was
+	// already in flight for its echo report. Forget clears it: a forgotten
+	// send must not repopulate state.
+	capture map[string]bool
 	// echoes are the routes sent since the last Discard; they may still
 	// produce a settings echo after a manual pick.
 	echoes map[string][]config.Route
@@ -54,6 +58,7 @@ func NewSettingsWriter(log *slog.Logger, resume bool) *SettingsWriter {
 		wanted:     map[string]config.Route{},
 		resumed:    map[string]bool{},
 		generation: map[string]uint64{},
+		capture:    map[string]bool{},
 		echoes:     map[string][]config.Route{},
 		gates:      map[string]*sync.Mutex{},
 	}
@@ -134,6 +139,7 @@ func (w *SettingsWriter) Discard(thread string) []config.Route {
 	delete(w.queue, thread)
 	w.order = slices.DeleteFunc(w.order, func(t string) bool { return t == thread })
 	delete(w.wanted, thread)
+	w.capture[thread] = true
 	w.mu.Unlock()
 
 	// A send already past the generation check is waited for; its route may
@@ -145,6 +151,7 @@ func (w *SettingsWriter) Discard(thread string) []config.Route {
 	defer w.mu.Unlock()
 	echoes := slices.Clone(w.echoes[thread])
 	delete(w.echoes, thread)
+	delete(w.capture, thread)
 	return echoes
 }
 
@@ -162,18 +169,13 @@ func (w *SettingsWriter) gate(thread string) *sync.Mutex {
 
 // Forget invalidates any popped write for thread and drops its route state.
 // The generation stays as a tombstone: a job popped before Forget must not
-// match a later missing entry at zero. The gate waits out a send that already
-// passed its generation check, then clears anything it wrote.
+// match a later missing entry at zero. It never waits for a send, so the
+// engine may call it while holding its lock; a completing send checks the
+// generation and capture flag before it may update current or echoes.
 func (w *SettingsWriter) Forget(thread string) {
 	w.mu.Lock()
 	w.generation[thread]++
-	w.dropLocked(thread)
-	w.mu.Unlock()
-
-	gate := w.gate(thread)
-	gate.Lock()
-	defer gate.Unlock()
-	w.mu.Lock()
+	delete(w.capture, thread)
 	w.dropLocked(thread)
 	w.mu.Unlock()
 }
@@ -248,8 +250,10 @@ func (w *SettingsWriter) write(ctx context.Context, api API, thread string, r co
 		return
 	}
 	w.mu.Lock()
-	w.current[thread] = r
-	w.echoes[thread] = append(w.echoes[thread], r)
+	if w.generation[thread] == generation || w.capture[thread] {
+		w.current[thread] = r
+		w.echoes[thread] = append(w.echoes[thread], r)
+	}
 	w.mu.Unlock()
 	w.log.Info("appserver-settings", "thread", thread, "model", r.Model, "effort", r.Effort)
 }
