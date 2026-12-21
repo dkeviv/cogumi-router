@@ -96,11 +96,13 @@ Auto numbers the tiers micro=0, low=1, medium=2, high=3. It sorts candidates by 
 
 The request's selected model must itself appear in `allowedModels` (any effort for that model), and the request must be an ordinary user main-thread step; otherwise Auto forwards the request unchanged and does not call the classifier. Auto never rewrites a target to a model outside `allowedModels`; if no allowed target fits, the request keeps its model.
 
-In Auto, `routes`, explicit `activities` targets and the modes' explicit route/activity targets do not choose targets: the computed ladder does. Mode policy patches still apply. The built-in mode and activity preferences apply only when the computed ladder exactly matches the shipped default ladder; they may change the effort of an allowed model, not its slug. `mode`, `policy`, `prices`, `cache`, `classifier`, context guards, pins, pause, `/model` and resume work as in Table mode. With no active candidate, Auto forwards the request and calls no classifier.
+In Auto, `routes`, explicit `activities` targets and the modes' explicit route/activity targets do not choose targets: the computed ladder does. Mode policy patches still apply. The built-in mode and activity preferences apply only when the computed ladder exactly matches the shipped default ladder; they may change the effort or model, but the chosen model/effort pair must already be in `allowedModels`; an unlisted pair is unavailable. `mode`, `policy`, `prices`, `cache`, `classifier`, context guards, pins, pause, `/model` and resume work as in Table mode. With no active candidate, Auto forwards the request and calls no classifier.
 
 If the thread's running model is no longer active or is no longer in `allowedModels`, the next decision leaves it for the chosen tier's Auto route, bypassing the normal move gates. A newly active candidate that leaves the running model valid is still gated normally.
 
 `codex-router setup` writes a starter `{"routingEngine":"auto"}` to a missing router config when it installs a home. It never changes an existing file, prints the would-write in a dry run, and leaves the file on `setup --undo`. To enable Auto in an existing setup, add `routingEngine` and `allowedModels` to that file yourself.
+
+You can also edit the allowed models in the Codex panel's **Policy** screen instead of JSON. Each active catalog model has a clickable max-effort value (cycling through its supported efforts and "not allowed") and a clickable capability value (0 through 3 in 0.5 steps) for every supported effort at or below the max. Raising the max adds the missing lower entries; existing ratings stay. A change that cannot be validated is refused without changing the live config or file. The highest allowed effort is the model's ceiling: no routed target can use a higher or unlisted effort.
 
 ### routes and activities
 

@@ -74,7 +74,8 @@ being written.
 
 ## Surfaces and controls
 
-Both panes get a **Models** tab. Its model lists configured models in the
+Both panes get an **Allowed models** section on the existing Policy screen
+(the implementation did not add a tab). It lists configured models in the
 host's order and exposes:
 
 - allow or remove a model;
@@ -83,10 +84,13 @@ host's order and exposes:
   at or below the ceiling;
 - Save and Discard, with the existing unsaved-change and conflict handling.
 
-The Claude tab is another pane tab drawn through the existing model,
-terminal and graphical renderers. The Codex tab follows the panel's
-existing tabs and overlays. No new service, command syntax or window is
-required.
+The Claude controls are Selects in the shared Routes/Policy draft, drawn
+through the existing terminal and graphical renderers and saved by the
+existing Save. In the Codex panel a click cycles a model's max effort
+through its supported efforts and "not allowed"; a click on a rating
+cycles it by 0.5. Each Codex change is one `allowed-models` command and
+the snapshot reports its success or validation failure. No new service
+or window is required.
 
 ## Not part of this change
 

@@ -50,6 +50,15 @@ and the Claude Code `router.json` (see [Claude configuration](../claude/docs/con
 `shared/auto-contract.json` holds the acceptance cases both hosts' tests
 run against these rules.
 
+Both existing panes can edit this block without JSON: Claude Code's
+`/router` pane on its **Policy** tab, and the Codex panel's **Policy**
+screen (`codex-router tui`). Each exposed model control sets its highest
+allowed effort or "not allowed"; every supported effort at or below that
+maximum is shown with its capability rating. Raising the maximum adds
+the missing lower entries, and a rating can be stepped from 0 through 3
+in 0.5 steps. The maximum allowed effort is a hard ceiling: an effort
+not in the model's allowed pairs is never an Auto target.
+
 ## The ladder (Codex reference)
 
 Codex builds its effective `routes` map on every decision from the allowed

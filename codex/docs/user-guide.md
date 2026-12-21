@@ -226,6 +226,8 @@ With Auto, you name a short allowed list and a capability rating for each model/
 
 The model picker still shows real models. Select the smallest active model in the list — for example `gpt-6-luna` — and the router may use the other allowed pairs as the work demands. The classifier is unchanged; it still just rates the work.
 
+In the Codex panel's **Policy** screen, click a model's max effort to cycle its allowed ceiling (or "not allowed"), and click any rating at or below it to cycle 0–3 in half steps. The panel shows every supported effort up to the ceiling; raising the maximum adds the missing lower entries. Changes are validated before they replace the live config and write only `allowedModels` to the config file. An allowed model cannot use an effort above that ceiling.
+
 - **Active.** A pair can be used only when the Codex catalog has its model, does not hide the model, and accepts its effort. This is checked on every request, so a catalog update applies to the next one.
 - **Order.** Sort `allowedModels` by capability (0 through 3, in 0.5 steps). Equal capabilities keep array order, and all entries for one model must be adjacent. A duplicate pair, missing effort, or out-of-order list is a config error. The [configuration reference](configuration.md#auto-routing) has the rules and the default ladder.
 - **Selected model.** Auto routes only while the model selected in Codex is in your allowed list. Pick a model outside the list and requests go unchanged, with no classifier call.

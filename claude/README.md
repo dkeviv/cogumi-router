@@ -82,6 +82,9 @@ active model:
 
 The list validates with the same rules as the Codex adapter and seeds this
 plugin's Auto capability ratings; models outside the list cannot be picked.
+The `/router` pane's **Policy** tab can also edit the list without JSON:
+choose a model's maximum allowed effort (or "not allowed") and set its
+capability rating for every supported effort at or below that ceiling.
 See [the shared Auto contract](../docs/cogumi-auto.md).
 
 ## See where your turns went

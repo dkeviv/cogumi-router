@@ -9,8 +9,8 @@
 **Companion documents:** [shared Auto contract](../../cogumi-auto.md) · [two-host design](2026-12-20-cogumi-two-hosts-design.md) · [Codex Auto plan](../../../codex/docs/superpowers/plans/2026-12-20-cogumi-router-auto.md) · [two-host plan](../plans/2026-12-20-cogumi-two-hosts.md)
 
 This is the requirements baseline for both adapters. Sections 1–3 are shared.
-Section 4 is the Codex CLI adapter (rules R1–R12); section 5 is the Claude
-Code adapter (rules L1–L12); section 6 states cross-host verification;
+Section 4 is the Codex CLI adapter (rules R1–R13); section 5 is the Claude
+Code adapter (rules L1–L13); section 6 states cross-host verification;
 section 7 lists future work. *Must* is normative. A rule scoped to one host
 applies only to that host; everything a host already did before cogumi
 remains required unless a rule below changes it.
@@ -397,8 +397,9 @@ In Auto mode:
   ignored for target selection; their policy patches remain.
 - the existing built-in mode/activity preferences apply when the computed
   route map exactly matches the shipped default route map. They may change
-  the effort or, as quality mode's medium tier does, the model within that
-  allowed set; they never introduce a model outside `allowedModels`.
+  the effort or, as quality mode's medium tier does, the model, but every
+  chosen model/effort pair must already be in `allowedModels`; an unlisted
+  pair is unavailable and the chosen tier's plan route is used.
 - `mode`, `policy`, `prices`, `cache`, `classifier`, context, and the
   existing pause/pin/manual/resume semantics remain unchanged.
 - the effective routes are used by the classifier input, the route plan,
@@ -539,6 +540,28 @@ that was queued before the pick:
 Regression tests must cover both the writer queue and the engine's manual
 baseline.
 
+#### R13 — Allowed-models editor and effort ceilings
+
+The Codex panel's Policy screen must let a user select allowed models, set
+each allowed model's maximum effort, and give every eligible effort a
+capability rating, without editing JSON.
+
+- An active catalog model has a control that cycles through its supported
+  efforts and "not allowed". A model's maximum effort is its highest
+  allowed effort; every supported effort at or below it is shown with its
+  capability rating. A rating control cycles 0 through 3 in 0.5 steps.
+- Changing the max adds missing eligible entries and preserves existing
+  ratings; a new entry takes its nearest existing rating. A change that
+  would make `allowedModels` invalid is refused and leaves both the live
+  config and the file unchanged.
+- A valid change is sent over the control connection as
+  `OpAllowedModels`. The engine validates it, atomically writes only
+  `allowedModels` to its config path, then swaps the live config and
+  republishes the snapshot. The snapshot carries the allowed list and the
+  active catalog's model choices for the editor.
+- The editor sits in the Policy screen's scroll area. An older snapshot
+  that carries neither new field shows no editor.
+
 ### 4.7 Security and privacy constraints
 
 - No new credential storage or network endpoints.
@@ -578,6 +601,9 @@ baseline.
 11. The router panel's route preview shows the Auto plan.
 12. Documentation covers configuration, semantics, limitations, and the
     table default, and both host configs validate the shared contract.
+13. The Codex Policy screen shows each active catalog model's allowed max
+    effort and every eligible capability rating; changing either sends an
+    allowed-models command, and an invalid change changes nothing.
 
 ## 5. Claude Code adapter requirements
 
@@ -645,7 +671,8 @@ incumbent, then capability. A higher-capability allowed pair can therefore
 be chosen over a lower-capability one even at demand 0, and equal
 capabilities are not resolved by array order. An allowed pair that Claude
 Code does not make available (through `availableModels` or its declared
-`efforts`) is not an active target.
+`efforts`) is not an active target. An effort not listed for an allowed
+model is not an eligible Auto candidate even if the model supports it.
 
 #### L4 — Apply at load and after every routing patch
 
@@ -706,6 +733,14 @@ and `/router` controls continue to report and control the chosen engine.
   mapping (`capability`, `autoUse`), alias/id resolution, invalid configs,
   source gating at start and in the main step, config-patch application,
   and an end-to-end pinned Auto route through allowed models.
+- **L13 — Allowed-models pane editor.** The Policy tab in the `/router`
+  pane (terminal and graphical surfaces such as Claude Desktop) shows a
+  max-effort control per configured model — "not allowed" or a supported
+  effort — and a capability rating (0 through 3 in 0.5 steps) for every
+  supported effort at or below the max. Choosing a max adds missing lower
+  entries and keeps existing ratings. The edit is part of the existing
+  draft, Save/Discard and conflict flow; an invalid save writes nothing and
+  reports the validator's reason.
 
 ### 5.4 Claude Code acceptance criteria
 
@@ -732,6 +767,9 @@ and `/router` controls continue to report and control the chosen engine.
 8. The full Claude test suite, the formatting check, type check and plugin
    checks pass, and the documentation describes the Claude mapping and
    Claude-specific differences.
+9. The Claude Policy tab exposes allowed-model max effort and eligible
+   capability controls in terminal and graphical rendering; a save applies
+   the new `allowedModels` list through the routing patch path.
 
 ## 6. Cross-host verification and current status
 

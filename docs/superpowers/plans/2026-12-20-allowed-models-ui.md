@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Implementation note:** the editor is implemented as an **Allowed models** section of the existing Policy screen on both hosts, instead of a new Models tab. This keeps Claude's shared draft/Save flow and avoids changing Codex tab navigation. The helper, control and snapshot changes below are otherwise as planned.
+
 **Goal:** Let users edit `allowedModels` in the existing Claude `/router` pane and Codex `codex-router tui` panel: select allowed models, set a hard per-model maximum effort, and rate every eligible model/effort pair.
 
 **Architecture:** Keep `allowedModels` as the stored ordered pair list. A model's maximum effort is the highest allowed effort in its block; the editor makes every supported effort at or below it a rated row. Codex's Auto engine is tightened from model-level to pair-level eligibility so a built-in preference cannot exceed the ceiling. Claude adds `allowedModels` to its routing-patch draft and a Models pane tab. Codex gets a validated write operation and a Models panel tab.
