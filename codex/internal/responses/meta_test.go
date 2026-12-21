@@ -1,6 +1,7 @@
 package responses_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -33,6 +34,10 @@ func TestParseMeta(t *testing.T) {
 		{"metadata without turn id",
 			header("x-codex-turn-metadata", `{"session_id":"s1","thread_id":"t1"}`),
 			responses.Meta{SessionID: "s1", ThreadID: "t1"}},
+		{"thread-spawn subagent",
+			subagentHeaders("child", "parent", "subagent", "thread_spawn", "collab_spawn"),
+			responses.Meta{SessionID: "s1", ThreadID: "child", TurnID: "u1", RequestKind: "turn",
+				ThreadSource: "subagent", Subagent: "collab_spawn", SubagentKind: "thread_spawn", ParentThreadID: "parent"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -50,6 +55,19 @@ func turnMetadata(kind, turn string) string {
 func sourcedMetadata(kind, turn, source string) string {
 	return `{"request_kind":"` + kind + `","turn_trigger":"user","thread_source":"` + source + `","agent_name":"/root",` +
 		`"root_turn_id":"` + turn + `","turn_id":"` + turn + `","thread_id":"th1","model":"gpt-6-sol","reasoning_effort":"medium"}`
+}
+
+func subagentHeaders(thread, parent, source, subagentKind, subagent string) http.Header {
+	md := fmt.Sprintf(
+		`{"session_id":"s1","thread_id":%q,"turn_id":"u1","request_kind":"turn","thread_source":%q,`+
+			`"subagent_kind":%q,"parent_thread_id":%q}`,
+		thread, source, subagentKind, parent,
+	)
+	h := header("x-codex-turn-metadata", md)
+	if subagent != "" {
+		h.Set("x-openai-subagent", subagent)
+	}
+	return h
 }
 
 func TestAccountHash(t *testing.T) {
@@ -89,6 +107,18 @@ func TestClassify(t *testing.T) {
 		{"guardian review thread", header("x-codex-turn-metadata", sourcedMetadata("turn", "u1", "guardian_review")), responses.KindPassthrough},
 		{"memory consolidation thread", header("x-codex-turn-metadata", sourcedMetadata("turn", "u1", "memory_consolidation")), responses.KindPassthrough},
 		{"missing thread source", header("x-codex-turn-metadata", `{"request_kind":"turn","thread_id":"th1","turn_id":"u1"}`), responses.KindUserStep},
+		{"thread-spawn subagent", subagentHeaders("child", "parent", "subagent", "thread_spawn", "collab_spawn"), responses.KindSubagentStep},
+		{"thread-spawn missing subagent kind", subagentHeaders("child", "parent", "subagent", "", "collab_spawn"), responses.KindPassthrough},
+		{"thread-spawn missing thread source", subagentHeaders("child", "parent", "", "thread_spawn", "collab_spawn"), responses.KindPassthrough},
+		{"thread-spawn missing parent", subagentHeaders("child", "", "subagent", "thread_spawn", "collab_spawn"), responses.KindPassthrough},
+		{"thread-spawn missing thread", subagentHeaders("", "parent", "subagent", "thread_spawn", "collab_spawn"), responses.KindPassthrough},
+		{"thread-spawn same thread and parent", subagentHeaders("same", "same", "subagent", "thread_spawn", "collab_spawn"), responses.KindPassthrough},
+		{"thread-spawn missing header", subagentHeaders("child", "parent", "subagent", "thread_spawn", ""), responses.KindPassthrough},
+		{"thread-spawn wrong header", subagentHeaders("child", "parent", "subagent", "thread_spawn", "worker"), responses.KindPassthrough},
+		{"review subagent kind", subagentHeaders("child", "parent", "subagent", "review", "review"), responses.KindPassthrough},
+		{"guardian subagent kind", subagentHeaders("child", "parent", "subagent", "guardian", "guardian"), responses.KindPassthrough},
+		{"thread-spawn with compaction request", header("x-codex-turn-metadata", `{"request_kind":"compaction","thread_id":"child","turn_id":"u1","thread_source":"subagent","subagent_kind":"thread_spawn","parent_thread_id":"parent"}`, "x-openai-subagent", "collab_spawn"), responses.KindPassthrough},
+		{"thread-spawn with missing turn", header("x-codex-turn-metadata", `{"request_kind":"turn","thread_id":"child","thread_source":"subagent","subagent_kind":"thread_spawn","parent_thread_id":"parent"}`, "x-openai-subagent", "collab_spawn"), responses.KindPassthrough},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

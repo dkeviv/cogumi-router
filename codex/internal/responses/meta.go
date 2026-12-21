@@ -35,12 +35,15 @@ func ParseMeta(h http.Header) Meta {
 		TurnID       string `json:"turn_id"`
 		RequestKind  string `json:"request_kind"`
 		ThreadSource string `json:"thread_source"`
+		SubagentKind string `json:"subagent_kind"`
+		ParentID     string `json:"parent_thread_id"`
 	}
 	if json.Unmarshal([]byte(raw), &tm) != nil {
 		return m
 	}
 	m.SessionID, m.ThreadID, m.TurnID = tm.SessionID, tm.ThreadID, tm.TurnID
 	m.RequestKind, m.ThreadSource = tm.RequestKind, tm.ThreadSource
+	m.SubagentKind, m.ParentThreadID = tm.SubagentKind, tm.ParentID
 	return m
 }
 
@@ -54,14 +57,30 @@ func AccountHash(id string) string {
 	return hex.EncodeToString(sum[:])[:accountHexLen]
 }
 
-// Classify applies plan decision D5 as spike 1c settled it: only a main-thread
-// turn request is a user step. Compaction, any other request kind, missing
-// metadata, a missing turn ID, every subagent request and a thread of any
-// source but the user's pass through. A missing thread source counts as the
-// user's.
+// threadSpawnSubagent reports whether m is Codex's automatic Agent-tool
+// subagent: its own thread (not its parent's), from a thread-spawn source.
+// x-openai-subagent alone is not an identity: review and guardian requests
+// carry that header too, with different subagent_kind values.
+func threadSpawnSubagent(m Meta) bool {
+	return m.ThreadSource == "subagent" && m.SubagentKind == "thread_spawn" &&
+		m.Subagent == "collab_spawn" && m.ThreadID != "" && m.ParentThreadID != "" &&
+		m.ThreadID != m.ParentThreadID
+}
+
+// Classify applies plan decision D5 as spike 1c settled it: a main-thread
+// turn request is a user step, and a thread-spawn turn on its own child
+// thread is a subagent step. Compaction, any other request kind, missing
+// metadata, a missing turn ID, every other subagent request and a thread of
+// any other source pass through. A missing thread source counts as the
+// user's for the main-thread path.
 func Classify(m Meta) Kind {
-	if m.RequestKind != RequestKindTurn || m.TurnID == "" || m.Subagent != "" ||
-		m.ThreadSource != "" && m.ThreadSource != ThreadSourceUser {
+	if m.RequestKind != RequestKindTurn || m.TurnID == "" {
+		return KindPassthrough
+	}
+	if threadSpawnSubagent(m) {
+		return KindSubagentStep
+	}
+	if m.Subagent != "" || m.ThreadSource != "" && m.ThreadSource != ThreadSourceUser {
 		return KindPassthrough
 	}
 	return KindUserStep

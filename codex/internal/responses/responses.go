@@ -18,13 +18,15 @@ const (
 	HeaderXModel = "X-Openai-Model"
 )
 
-// Kind says whether a request is a routable user step or must pass through
-// unchanged (compaction, subagent, any other or unknown request kind).
+// Kind says whether a request is a routable main or subagent step, or must
+// pass through unchanged (compaction, internal side work, any other or
+// unknown request kind).
 type Kind string
 
 const (
-	KindUserStep    Kind = "user-step"
-	KindPassthrough Kind = "passthrough"
+	KindUserStep     Kind = "user-step"
+	KindSubagentStep Kind = "subagent-step"
+	KindPassthrough  Kind = "passthrough"
 )
 
 // Meta is the parsed x-codex-turn-metadata header plus the subagent
@@ -32,13 +34,15 @@ const (
 // compaction request. ThreadSource says who started the thread. Account is
 // AccountHash of the ChatGPT-Account-ID header, empty when it is missing.
 type Meta struct {
-	SessionID    string
-	ThreadID     string
-	TurnID       string
-	RequestKind  string
-	ThreadSource string
-	Subagent     string
-	Account      string
+	SessionID      string
+	ThreadID       string
+	TurnID         string
+	RequestKind    string
+	ThreadSource   string
+	Subagent       string
+	SubagentKind   string
+	ParentThreadID string
+	Account        string
 	// RequestID correlates a proxy request with its usage observation. Empty
 	// on older edge links; those observations cannot seed context anchors.
 	RequestID string `json:"request_id,omitempty"`
