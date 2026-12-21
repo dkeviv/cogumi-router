@@ -1,5 +1,6 @@
 // Pure demand → target → move engine. No controller or host calls; table routing does not import this module.
 import { acceptActivity, acceptPhase } from './activity.mjs';
+import { allowedModelsEffort } from './allowed-models.mjs';
 import { ACTIVITIES, DEFAULTS, EFFORTS, effortFirst, episodePolicy, ROUTING_MODES, TIERS } from './config.mjs';
 import * as costs from './cost.mjs';
 import { effortStep, episodeTarget } from './episode.mjs';
@@ -250,6 +251,8 @@ export function assessCandidates({
         !(isIncumbent && Number.isFinite(route.effort)))
     )
       reasons.push('effort-unsupported');
+    if (route.effort !== null && !allowedModelsEffort(config, model.id, route.effort))
+      reasons.push('not-allowed-effort');
     if (!historyCompatible(config, nativeModel, model.id)) reasons.push('history-incompatible');
     if (
       !isModelAllowed(model.id, availableModels, nativeModel) ||

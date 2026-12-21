@@ -126,3 +126,19 @@ export function allowedModelsSource(config, model) {
     return alias === name || config.models[alias]?.id === name;
   });
 }
+
+// allowedModelsEffort reports whether effort is one of the listed efforts for
+// this model. True when no allowedModels block is set. It is the Auto target
+// ceiling: a model-level allow rule never admits an unlisted effort.
+export function allowedModelsEffort(config, model, effort) {
+  const list = config?.allowedModels;
+  if (!Array.isArray(list) || list.length === 0) return true;
+  const name = typeof model === 'string' ? model.replace(/\[1m\]$/, '') : model;
+  return list.some((entry) => {
+    if (entry.effort !== effort) return false;
+    if (entry.model === name || entry.model === model) return true;
+    const alias = aliasFor(config, entry.model);
+    if (alias === null) return false;
+    return alias === name || config.models[alias]?.id === name;
+  });
+}

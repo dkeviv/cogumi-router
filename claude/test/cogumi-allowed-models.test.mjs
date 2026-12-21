@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { aliasFor, allowedModelsSource, applyAllowedModels, validateAllowedModels } from '../lib/allowed-models.mjs';
+import {
+  aliasFor,
+  allowedModelsEffort,
+  allowedModelsSource,
+  applyAllowedModels,
+  validateAllowedModels,
+} from '../lib/allowed-models.mjs';
+import { assessCandidates } from '../lib/auto-engine.mjs';
 import { loadConfig } from '../lib/config.mjs';
 
 const contract = JSON.parse(readFileSync(new URL('../../shared/auto-contract.json', import.meta.url), 'utf8'));
@@ -217,6 +224,16 @@ test('a routing patch that turns on Auto seeds allowedModels', () => {
   assert.deepEqual(next.models.fable.autoUse, { cost: 'never', balanced: 'never', quality: 'never' });
 });
 
+test('a routing patch can replace allowedModels and its ratings', () => {
+  const base = loadConfig({ userFile: { routingEngine: 'auto', allowedModels: claudeAllowed } });
+  const next = applyRoutingPatch(base, {
+    allowedModels: [{ model: 'haiku', effort: 'medium', capability: 0 }],
+  });
+  assert.deepEqual(next.allowedModels, [{ model: 'haiku', effort: 'medium', capability: 0 }]);
+  assert.deepEqual(next.models.haiku.capability, { medium: 0 });
+  assert.deepEqual(next.models.sonnet.autoUse, { cost: 'never', balanced: 'never', quality: 'never' });
+});
+
 test('/router on does not route a session model outside allowedModels', async () => {
   const h = harness(JEV_KEY);
   h.files.set(
@@ -268,4 +285,35 @@ test('alias and id duplicates of the same model/effort are refused', () => {
       ]),
     /more than one block/,
   );
+});
+
+test('an effort outside allowedModels is not an eligible Auto candidate', () => {
+  const config = loadConfig({
+    userFile: {
+      routingEngine: 'auto',
+      allowedModels: [{ model: 'haiku', effort: 'medium', capability: 0 }],
+    },
+  });
+  const facts = {
+    contextTokens: 1000,
+    historyMeasured: true,
+    models: {},
+    effort: null,
+    downAllowed: true,
+    dwellAllowed: true,
+    lastRequest: { tokens: 1000, outputTokens: 0 },
+  };
+  const candidates = assessCandidates({
+    config,
+    incumbent: { model: 'haiku', effort: 'medium' },
+    facts,
+    now: new Date('2026-09-22T10:00:00Z'),
+  });
+  const high = candidates.find((candidate) => candidate.route.model === 'haiku' && candidate.route.effort === 'high');
+  assert.ok(high);
+  assert.equal(high.eligible, false);
+  assert.equal(allowedModelsEffort(config, 'claude-haiku-5-5', 'high'), false);
+  assert.equal(allowedModelsEffort(config, 'haiku', 'high'), false);
+  assert.equal(allowedModelsEffort(config, 'haiku', 'medium'), true);
+  assert.equal(allowedModelsEffort(loadConfig(), 'claude-haiku-5-5', 'max'), true, 'no list: no effort gate');
 });

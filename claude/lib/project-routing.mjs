@@ -19,6 +19,7 @@ const PATCH_FIELDS = [
   'policy',
   'modes',
   'classifiers',
+  'allowedModels',
 ];
 const POLICY_FIELDS = Object.keys(DEFAULTS.policy);
 const MODE_FIELDS = Object.keys(DEFAULTS.modes);
