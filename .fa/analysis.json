@@ -40,10 +40,14 @@
       "codex/internal/proxy/forward.go",
       "codex/internal/route/pass.go",
       "claude/test/cogumi-allowed-models.test.mjs",
-      "claude/docs/configuration.md"
+      "claude/docs/configuration.md",
+      "codex/cmd/codex-router/main.go",
+      "codex/internal/launcher/router.go",
+      "codex/internal/launcher/launcher.go",
+      "codex/internal/launcher/sink_forget_test.go"
     ],
     "base_commit": "130ba3d6d341af635a649098aae131825b4fdb7e",
-    "head_commit": "7449544995569e7df65b1cfe0c7f8d343e669d06",
+    "head_commit": "fd421de38f1a70230e6ed4a9cf6942eea2a57ccc",
     "structure": {
       "modules": [
         {
@@ -153,21 +157,22 @@
     }
   },
   "review": {
-    "reviewed_at": "2026-12-21T05:16:57Z",
-    "reviewer": "lead post-fix FA verification; independent fa-skeptic revised",
+    "reviewed_at": "2026-12-21T05:53:41Z",
+    "reviewer": "lead final FA verification after independent code reviews",
     "skill_version": "0.2.0",
-    "reviewed_commit": "7449544995569e7df65b1cfe0c7f8d343e669d06",
+    "reviewed_commit": "fd421de38f1a70230e6ed4a9cf6942eea2a57ccc",
     "reviewed_blobs": {
       "claude/docs/architecture.md": "ca8493d0b95889fa779ed40c6b3c49dd6a2b3e59",
       "claude/docs/configuration.md": "3c67b3b411ca8a57533cdd4647806093f3bead78",
-      "claude/hooks/native-router.mjs": "1a9261dd9320bf516419271211ec4f5bb87a8fdf",
+      "claude/hooks/native-router.mjs": "71fac507a88633a1bac6a4a4517aeaa661eada43",
       "claude/lib/allowed-models.mjs": "562b3fe809f745d2d339206fd8f438da50ebe886",
       "claude/lib/subagents.mjs": "56158efc4670379ef0f2d162528cd2c3e38412ee",
       "claude/test/cogumi-allowed-models.test.mjs": "d3a5fb5e419992480edff9040e200aedd1494b60",
-      "claude/test/hook-subagents.test.mjs": "3fde52f4d350096a53023ff4087d67bb8441aabb",
+      "claude/test/hook-subagents.test.mjs": "b47e0cc2ecb21e95a58cdfb734778062af17f79c",
+      "codex/cmd/codex-router/main.go": "9eb1b3778cc0053200e4f0fec326ebf1ef039c8b",
       "codex/docs/architecture.md": "44041927565b75d026ed17393c003196a7b09943",
-      "codex/internal/appserver/writer.go": "70471afde980db607957930f74ee66e500a684de",
-      "codex/internal/appserver/writer_test.go": "ce9edf469baf045087710473c84badc58e87b19f",
+      "codex/internal/appserver/writer.go": "aa289b443872a944f99bf2d0c789d46dffcbaf30",
+      "codex/internal/appserver/writer_test.go": "108626b05d7306e0c4cb0b92971d5b021d64d860",
       "codex/internal/auto/auto.go": "242f66c476f163bde199c4f65a128c2428426d3e",
       "codex/internal/brain/brain.go": "f244751287044e0359b4b89f6f7be43df78a1468",
       "codex/internal/brain/threads.go": "10f78619d918e1b53e05aad62514f39ba10cbd14",
@@ -175,20 +180,23 @@
       "codex/internal/classifier/client.go": "6d8fbca6d3fbbaf56d04ca96613a81a549f99484",
       "codex/internal/config/preferred.go": "d5fd797970721f425231e594005e65f9dbf8693b",
       "codex/internal/config/project.go": "201eca2da68c0f4d92b619a8944881c419ed1214",
+      "codex/internal/launcher/launcher.go": "fb96df6f798b7e14347bfce93981b5c93c2ad64b",
+      "codex/internal/launcher/router.go": "1a31eb3a85aa98e6fbba76144263aef4bdc78194",
+      "codex/internal/launcher/sink_forget_test.go": "1c65c8983586d7e272f1e0e393a4a353ded6c56d",
       "codex/internal/proxy/forward.go": "332873608b798029abe3b65065dfdcdc7aa792ce",
       "codex/internal/responses/meta.go": "018fdbab58eac992b1826caba1968390248683da",
       "codex/internal/responses/responses.go": "2358d992a5deaadf66707e0b7d200bef785ee57e",
-      "codex/internal/route/auto_test.go": "df205d10af973032c67e47034d287ac373c1ced0",
+      "codex/internal/route/auto_test.go": "f851bd48de4f6960ec564ebddd501ffa110ea7a4",
       "codex/internal/route/choose.go": "30cd3c53dd868f8efe485231849b40d2e93af219",
       "codex/internal/route/control.go": "a3c6df02ae3df9f0c04d5764fee3c18b3933846a",
-      "codex/internal/route/engine.go": "28e810bbd2818743eec8d66d029fbb6f679e49aa",
+      "codex/internal/route/engine.go": "34da24046ec7ad10557e0fc80f0e6eb04c7b76dc",
       "codex/internal/route/engine_test.go": "aa127a43b8423684669bd7b63dc0ea263b36530f",
       "codex/internal/route/mode.go": "22fa0b7174e71d5fad57d49755bb5cf9db486e73",
       "codex/internal/route/pass.go": "05d9ef00e6d419a4c41ddea157c4cf8bf7d285a8",
       "codex/internal/route/route.go": "a69a5fa037c7b58ba280acc0d4a1d4f4e520948b",
       "codex/internal/route/sessions.go": "503f25d3a6b952e92a7d0fc2cda4d63f141860a4",
       "codex/internal/route/sessions_test.go": "105bc78a33622b29a10c15b69bb7a0574a9d7b24",
-      "codex/internal/route/snapshot.go": "3fee6e02f403a62eef5753265c9e1b78e15b42b8",
+      "codex/internal/route/snapshot.go": "ae8f8a17b8d105725efe70190ae35747ab367376",
       "codex/internal/route/subagent_test.go": "8189f6318ffe933a4acda75d871e86c717afd671",
       "docs/superpowers/specs/2026-12-20-cogumi-router-requirements.md": "af2157f070d312f134b83c2039683e05d2381640",
       "docs/superpowers/specs/2026-12-20-routed-subagents-design.md": "5fb2cf62d945811b1cad4749f098230c86afa2e0"
@@ -207,7 +215,7 @@
     "The routed-subagent trigger relies on a live Codex host supplying the exact thread_spawn metadata; requirements §6 records that no live automatic subagent run has yet been observed. Host event ordering and app-server child notifications remain external assumptions.",
     "Concurrent Claude agent.spawn/config reload interleavings and the lifecycle of agentEfforts after session end were not established by a live host trace; they are not asserted as findings here."
   ],
-  "notes": "Post-fix FA pass: all eleven rows have closed actions; all code/test controls are direct regression tests and were run successfully. FM-001 is a pre-existing Auto defect surfaced by the shared subagent ceiling. Occurrence scores remain code-reachability proxies, not production measurements. An independent fa-skeptic pass ran before fixes; refresh record_review and strict validation after the final review.",
+  "notes": "Final FA pass after two independent Superpowers reviews: 12 rows, code head fd421de38f1a70230e6ed4a9cf6942eea2a57ccc. All actions are closed; the cited regression tests were executed successfully. The FA-only metadata commit follows this code head. Occurrence values remain code-reachability proxies, not production measurements.",
   "rows": [
     {
       "id": "FM-001",
@@ -260,8 +268,8 @@
         {
           "file": "codex/internal/route/snapshot.go",
           "symbol": "Engine.snapshot",
-          "lines": "196",
-          "excerpt": "\t\t\t\tcell.Route = activeAutoRoute(cfg, cat, tier, target(cfg, previewMode, tier, activity, \"\", levelsIn(cat)))",
+          "lines": "196-201",
+          "excerpt": "\t\t\t\tpreferred := target(cfg, previewMode, tier, activity, \"\", levelsIn(cat))\n\t\t\t\tcell.Route = activeAutoRoute(cfg, cat, tier, preferred)\n\t\t\t\tif preferred != cell.Route {\n\t\t\t\t\tp := preferred\n\t\t\t\t\tcell.Preferred = &p\n\t\t\t\t}",
           "commit": null
         },
         {
@@ -467,12 +475,12 @@
     },
     {
       "id": "FM-003",
-      "title": "Claude spawn classifier runs before the active allowed-pair check",
+      "title": "Claude spawn can classify without an active pair or reuse stale allowed-pair settings",
       "function": "A Claude spawn with no active allowed pair must pass through unchanged without a classifier call or rewrite.",
-      "failure_mode": "decideSpawn issues the classifier request for a classify type before reading settings and filtering allowedSubagentPairs; a later no-pair return cannot undo the call.",
-      "effect": "With no active allowed pair, or unreadable settings, the spawn is left unchanged but its task description and prompt were sent to the classifier, adding latency and changing classifier health/counters. This violates the no-classifier pass-through promise.",
-      "cause": "The classify branch is resolved before settings are read and active allowed pairs are computed.",
-      "trigger": "Auto with a nonempty allowedModels list, a classify-type subagent, and availableModels or settings that leave no active allowed pair.",
+      "failure_mode": "decideSpawn calls the classifier before verifying an active allowed pair, and once that preflight is added it can still choose from the pre-classifier settings after the classifier await; a settings change or unreadable settings after the wait is ignored.",
+      "effect": "A spawn with no active allowed pair is left unchanged but its task text has been sent to the classifier and latency/failure state changed. If availableModels changes during the classifier wait, the hook can select a model now unavailable, violating the no-active-pair pass-through and fail-closed settings rule.",
+      "cause": "The classify branch was ordered before the active-pair filter, and the initial allowed-pair list was reused after a wait instead of re-reading settings and re-filtering under a fresh snapshot.",
+      "trigger": "Auto with allowedModels and a classify-type subagent, no active allowed pair; or availableModels/readability changing while the spawn classifier is awaited.",
       "guide_words": [
         "wrong_timing",
         "omission"
@@ -481,8 +489,8 @@
         {
           "file": "claude/hooks/native-router.mjs",
           "symbol": "decideSpawn",
-          "lines": "3868-3899",
-          "excerpt": "if (alias === CLASSIFY) {\n    const entry = activeClassifier(cfg);\n    const credentials = await resolveCredentials(entry, (name) => settingOf($, router, name));\n    // The wait delays the subagent's start, so it is the classifier's deadline capped at SPAWN_DEADLINE_MS.\n    const timeoutMs = Math.min(entry.timeoutMs, SPAWN_DEADLINE_MS);\n    const result = await spawnClientOf(router, cfg.classifier).ask({",
+          "lines": "3883-3885",
+          "excerpt": "  if (classifies) {\n    const entry = activeClassifier(cfg);\n    const credentials = await resolveCredentials(entry, (name) => settingOf($, router, name));",
           "commit": null
         },
         {
@@ -495,8 +503,29 @@
         {
           "file": "claude/hooks/native-router.mjs",
           "symbol": "decideSpawn",
-          "lines": "3873-3881",
-          "excerpt": "  if (allowedMode) {\n    // An unavailable allowed pair is a pass-through before anything is sent to\n    // the classifier: its task text must not leave in a no-target state.\n    if (!settings) return { choice: 'core', model: null, failed };\n    allowedPairs = allowedSubagentPairs(cfg).filter((candidate) =>\n      isModelAllowed(candidate.model, settings.availableModels, e.parentModel),\n    );\n    if (allowedPairs.length === 0) return { choice: 'core', model: null, failed };\n  }",
+          "lines": "3874-3881",
+          "excerpt": "  if (allowedMode) {\n    // An unavailable allowed pair is a pass-through before anything is sent to\n    // the classifier: its task text must not leave in a no-target state.\n    if (!preflightSettings) return { choice: 'core', model: null, failed };\n    allowedPairs = allowedSubagentPairs(cfg).filter((candidate) =>\n      isModelAllowed(candidate.model, preflightSettings.availableModels, e.parentModel),\n    );\n    if (allowedPairs.length === 0) return { choice: 'core', model: null, failed };",
+          "commit": null
+        },
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "decideSpawn",
+          "lines": "3888-3897",
+          "excerpt": "    const result = await spawnClientOf(router, cfg.classifier).ask({\n      request: (url, init) => $.http.fetch(url, init),\n      sleep: (ms, args) => $.clock.sleep(ms, args),\n      config: { ...cfg, classifiers: { ...cfg.classifiers, [cfg.classifier]: { ...entry, timeoutMs } } },\n      apiKey: credentials.apiKey,\n      endpoint: credentials.endpoint,\n      prompt: spawnPrompt(cfg, e),\n      turns: [],\n      signal,\n    });",
+          "commit": null
+        },
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "decideSpawn",
+          "lines": "3902-3909",
+          "excerpt": "  // Settings that cannot be read may hold an availableModels list, so the model is not sent.\n  const rereadSettings = allowedMode && classifies;\n  const settings = allowedMode\n    ? rereadSettings\n      ? await $.settings.read().catch(() => null)\n      : preflightSettings\n    : await $.settings.read().catch(() => null);\n  if (!settings) return { choice: 'core', model: null, failed };",
+          "commit": null
+        },
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "decideSpawn",
+          "lines": "3910-3916",
+          "excerpt": "  if (rereadSettings) {\n    // The classifier wait can outlive a settings change. Re-filter against the\n    // live list so a now-unavailable pair is never sent.\n    allowedPairs = allowedSubagentPairs(cfg).filter((candidate) =>\n      isModelAllowed(candidate.model, settings.availableModels, e.parentModel),\n    );\n    if (allowedPairs.length === 0) return { choice: 'core', model: null, failed };",
           "commit": null
         }
       ],
@@ -563,6 +592,44 @@
             "run": "node --test --test-name-pattern='classify spawn skips the classifier' test/hook-subagents.test.mjs",
             "result": "PASS",
             "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        },
+        {
+          "id": "CTRL-012",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "claude/test/hook-subagents.test.mjs",
+            "symbol": "allowedModels rechecks availableModels after the classifier wait",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "node --test --test-name-pattern='rechecks availableModels after the classifier wait' test/hook-subagents.test.mjs",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:53:33Z"
+          }
+        },
+        {
+          "id": "CTRL-013",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "claude/test/hook-subagents.test.mjs",
+            "symbol": "allowedModels passes through when settings become unreadable during the classifier wait",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "node --test --test-name-pattern='settings become unreadable during the classifier wait' test/hook-subagents.test.mjs",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:53:33Z"
           }
         }
       ],
@@ -1151,14 +1218,15 @@
     },
     {
       "id": "FM-009",
-      "title": "Hidden Codex subagent IDs accumulate in SettingsWriter state",
-      "function": "Per-thread settings-writer state should be released when a hidden subagent thread is evicted or closed.",
-      "failure_mode": "OnDecision enqueues a child id, SettingsWriter maps gain entries, and Brain.forget only removes tracked main threads. Engine LRU eviction forgets the ledger but not the writer; children are never idle-swept.",
-      "effect": "A long-lived brain accumulates per-thread writer maps and echo slices for every subagent id and write, growing memory with child count; no route correctness impact.",
-      "cause": "Cleanup is keyed to the brain main-thread tracker, while child decisions still enqueue settings writes.",
+      "title": "SettingsWriter cleanup can leak, be skipped on the launcher path, or be undone by an in-flight send",
+      "function": "SettingsWriter state for a thread must be released on eviction, across every production sink, without waiting under the engine lock or letting a late send repopulate state or delete a fresh route.",
+      "failure_mode": "The launcher sink did not implement ForgetWrites; the first Forget revision waited on the writer gate while the engine lock was held; and a write already past its generation check could still update current/echoes after Forget, while a fresh enqueue during the wait could be dropped. The final design bumps generation and clears state without waiting, with write completion guarded by generation/capture and Discard echo capture kept separate.",
+      "effect": "Subagent settings state can grow without bound on the launcher/whole-home path, an in-flight footer write can restore state after eviction, or a fresh queued route can be lost; a blocking Forget could also stall all routing for up to the writer RPC timeout.",
+      "cause": "The optional ForgetWrites interface was only implemented by the brain sink, and the writer release path had no safe concurrent completion rule for its single shared write loop.",
       "trigger": "A long-lived whole-home brain routes many automatic subagent threads with settings writes.",
       "guide_words": [
         "resource_exhaustion",
+        "race_condition",
         "omission"
       ],
       "code_refs": [
@@ -1180,7 +1248,7 @@
           "file": "codex/internal/route/engine.go",
           "symbol": "Engine.addKind",
           "lines": "1371-1376",
-          "excerpt": "\t\t\tif old := el.Value.(*thread); old != th && !old.hasIntent() &&\n\t\t\t\t(pass == 0 && old.subagent || pass == 1 && !th.subagent && !old.subagent) {\n\t\t\t\te.lru.Remove(el)\n\t\t\t\tdelete(e.threads, old.id)\n\t\t\t\te.ledger.Forget(old.id)\n\t\t\t\te.forgetWrites(old.id)",
+          "excerpt": "\t\t\tprev := el.Prev()\n\t\t\tif old := el.Value.(*thread); old != th && !old.hasIntent() &&\n\t\t\t\t(pass == 0 && old.subagent || pass == 1 && !th.subagent && !old.subagent) {\n\t\t\t\te.lru.Remove(el)\n\t\t\t\tdelete(e.threads, old.id)\n\t\t\t\te.ledger.Forget(old.id)",
           "commit": null
         },
         {
@@ -1203,19 +1271,54 @@
           "lines": "270-272",
           "excerpt": "// ForgetWrites releases the settings writer's per-thread state after the\n// routing engine evicts that thread.\nfunc (b *Brain) ForgetWrites(thread string) { b.w.Forget(thread) }",
           "commit": null
+        },
+        {
+          "file": "codex/internal/appserver/writer.go",
+          "symbol": "SettingsWriter.Forget",
+          "lines": "170-181",
+          "excerpt": "// Forget invalidates any popped write for thread and drops its route state.\n// The generation stays as a tombstone: a job popped before Forget must not\n// match a later missing entry at zero. It never waits for a send, so the\n// engine may call it while holding its lock; a completing send checks the\n// generation and capture flag before it may update current or echoes.\nfunc (w *SettingsWriter) Forget(thread string) {\n\tw.mu.Lock()\n\tw.generation[thread]++\n\tdelete(w.capture, thread)\n\tw.dropLocked(thread)\n\tw.mu.Unlock()\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/appserver/writer.go",
+          "symbol": "SettingsWriter.dropLocked",
+          "lines": "183-190",
+          "excerpt": "func (w *SettingsWriter) dropLocked(thread string) {\n\tdelete(w.queue, thread)\n\tw.order = slices.DeleteFunc(w.order, func(t string) bool { return t == thread })\n\tdelete(w.current, thread)\n\tdelete(w.wanted, thread)\n\tdelete(w.resumed, thread)\n\tdelete(w.echoes, thread)\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/appserver/writer.go",
+          "symbol": "SettingsWriter.write",
+          "lines": "252-257",
+          "excerpt": "\tw.mu.Lock()\n\tif w.generation[thread] == generation || w.capture[thread] {\n\t\tw.current[thread] = r\n\t\tw.echoes[thread] = append(w.echoes[thread], r)\n\t}\n\tw.mu.Unlock()",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/launcher/launcher.go",
+          "symbol": "sink.ForgetWrites",
+          "lines": "222-226",
+          "excerpt": "// ForgetWrites drops the settings writer's per-thread state after the engine\n// evicts a thread.\nfunc (s *sink) ForgetWrites(thread string) {\n\ts.writer.Forget(thread)\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/route.go",
+          "symbol": "SettingsForgetter",
+          "lines": "283-288",
+          "excerpt": "// SettingsForgetter is optionally implemented by a Sink that retains\n// per-thread settings state. ForgetWrites drops it when the engine evicts that\n// thread; it runs under the engine lock and must not block or call the engine.\ntype SettingsForgetter interface {\n\tForgetWrites(thread string)\n}",
+          "commit": null
         }
       ],
       "failure_path": {
         "disposition": "degraded",
         "blast_radius": "service",
-        "description": "The leak stays inside one brain process and degrades memory availability after many child threads; requests can continue until resource pressure."
+        "description": "Memory retention is bounded only by distinct thread ids; in-flight race paths can also write stale state or drop the fresh route. No data loss is confirmed beyond footer sync state."
       },
-      "severity": 3,
+      "severity": 5,
       "severity_evidence": {
         "effect_class": "degraded_function",
         "users_affected": "subset",
         "reversible": "yes",
-        "rationale": "Only memory use grows; no routing outcome changes until extreme resource pressure. It is reversible by restarting the brain and requires many child ids to matter.",
+        "rationale": "If the cleanup race hits, writer state can grow, a stale footer write can land after eviction, or a new queued route can be skipped. Routing decisions and conversation content are not lost, and a later enqueue or restart recovers.",
         "equivalent_visible_failure_severity": null
       },
       "occurrence": 5,
@@ -1268,6 +1371,63 @@
             "run": "go test ./internal/route -run '^TestSubagentEvictionReleasesSettingsWriterState$' -count=1",
             "result": "PASS",
             "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        },
+        {
+          "id": "CTRL-014",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/appserver/writer_test.go",
+            "symbol": "TestSettingsWriterForgetInvalidatesAnInFlightSend",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/appserver -run '^TestSettingsWriterForgetInvalidatesAnInFlightSend$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:53:33Z"
+          }
+        },
+        {
+          "id": "CTRL-015",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/appserver/writer_test.go",
+            "symbol": "TestSettingsWriterForgetInvalidatesAQueuedWriteDuringResume",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/appserver -run '^TestSettingsWriterForgetInvalidatesAQueuedWriteDuringResume$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:53:33Z"
+          }
+        },
+        {
+          "id": "CTRL-016",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/launcher/sink_forget_test.go",
+            "symbol": "TestLauncherSinkForgetWritesClearsQueuedState",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/launcher -run '^TestLauncherSinkForgetWritesClearsQueuedState$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:53:33Z"
           }
         }
       ],
@@ -1520,6 +1680,100 @@
       "risk_acceptance": null,
       "threat_refs": [],
       "notes": "Distinct from FM-007: this is shared capacity/breaker state, not the median diagnostic."
+    },
+    {
+      "id": "FM-012",
+      "title": "Codex review goroutine reads the mutable subagent role without synchronization",
+      "function": "A scheduled classifier review must capture the role-specific asker under the engine lock and must not read mutable thread state from its goroutine without e.mu.",
+      "failure_mode": "startReview called e.askerFor(th) inside the review goroutine. A later request on the same thread can set th.subagent=true under e.mu when begin runs, so the asynchronous read is a Go data race and can select the wrong classifier client.",
+      "effect": "The Go race detector can fail and an unsynchronized role read can send a review to the main classifier client, sharing its slot and breaker despite the role-specific client isolation. The ordinary review result itself is otherwise unchanged.",
+      "cause": "The role check was made inside the goroutine from a mutable thread field instead of capturing the asker when decideLater created the review under e.mu.",
+      "trigger": "A background classifier review starts for one thread while a next request on that thread reaches begin and marks it as a subagent.",
+      "guide_words": [
+        "race_condition",
+        "state_divergence"
+      ],
+      "code_refs": [
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "review",
+          "lines": "173-182",
+          "excerpt": "type review struct {\n\tctx    context.Context\n\tcancel context.CancelFunc\n\tdone   chan struct{}\n\task    classifier.Asker\n\tupTo   int\n\tinput  responses.Context\n\tready  bool\n\tanswer *classifier.Advice\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.decideLater",
+          "lines": "993",
+          "excerpt": "\t\tjob = &review{ctx: ctx, cancel: cancel, done: make(chan struct{}), ask: e.askerFor(th), upTo: st.facts.Items, input: st.req.Context()}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.startReview",
+          "lines": "1023",
+          "excerpt": "\t\t\tif a, err := job.ask.Ask(job.ctx, in); err == nil {",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "degraded",
+        "blast_radius": "user",
+        "description": "The async review still runs, but the unsynchronized role read is undefined under the race detector and can pick the wrong classifier client for that review."
+      },
+      "severity": 5,
+      "severity_evidence": {
+        "effect_class": "degraded_function",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "A review may use the main classifier client, sharing its slot/breaker and breaking the classifier isolation contract; the review answer can still be correct and subsequent turns recover.",
+        "equivalent_visible_failure_severity": null
+      },
+      "occurrence": 3,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "The reviewer race was introduced in the first classifier-isolation fix; the follow-up captures the asker with the review under e.mu.",
+            "source": "git log 7449544..fd421de",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "decideLater creates the review while holding e.mu, but startReview runs in a new goroutine after the lock is released; begin can set th.subagent under e.mu concurrently.",
+            "source": "codex/internal/route/engine.go:993,1010-1033,610-613",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "No deterministic regression test targets this interleaving; the package race suite is the available control.",
+            "source": "go test -race ./internal/route -count=1",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Needs a review to remain pending while the same thread is marked subagent by a new request. This is a reachability estimate, not a measured production frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 9,
+      "detection_evidence": {
+        "rationale": "Race tests can catch this only when the scheduling interleaving occurs; no deterministic test asserts the captured asker on a scheduled review."
+      },
+      "controls": [],
+      "actions": [
+        {
+          "id": "ACT-012",
+          "description": "Capture e.askerFor(th) in decideLater while e.mu is held, store it on the review, and have startReview call that captured asker.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": "Found by the independent code review after the first classifier-isolation fix and resolved in fd421de."
     }
   ]
 }
