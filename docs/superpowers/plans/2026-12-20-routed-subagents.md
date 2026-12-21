@@ -120,6 +120,10 @@
   `961ee9f` (Codex: `e.cfg` data race; lost baseline after a passed-through
   first turn) and `2abf65f` (Claude: effort rewrite ignored the
   subagentRouting/manual gate; a saved effort could exceed an edited list).
+- The re-review noted that the race fix had moved the Table guard behind
+  thread creation. `1491208` restores zero thread state for a subagent step
+  in Table mode with a locked fast check before `e.thread` (plus the
+  locked recheck in `begin`), and adds the regression assertion.
 - Codex live smoke: isolated home, Codex CLI 0.146.0, local classifier, no
   daemon. The whole-home edge routed a real `codex exec` request (4 active
   allowed pairs, high → low), then upstream returned the account usage-limit
