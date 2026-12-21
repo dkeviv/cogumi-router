@@ -452,8 +452,7 @@ func (e *Engine) Decide(ctx context.Context, req *responses.Request, m responses
 	}
 	key := threadKey(m)
 	kind := responses.Classify(m)
-	if (kind != responses.KindUserStep && kind != responses.KindSubagentStep) || key == "" ||
-		kind == responses.KindSubagentStep && e.cfg.RoutingEngine != config.RoutingEngineAuto {
+	if (kind != responses.KindUserStep && kind != responses.KindSubagentStep) || key == "" {
 		e.passThrough(m)
 		return responses.Rewrite{}, false
 	}
@@ -571,7 +570,13 @@ func (e *Engine) resetHistory(th *thread, items int) {
 func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, proj projectRead) (*step, *Decision, *review, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if responses.Classify(m) == responses.KindSubagentStep {
+	kind := responses.Classify(m)
+	if kind == responses.KindSubagentStep && e.cfg.RoutingEngine != config.RoutingEngineAuto {
+		th.goalAnchor = ""
+		th.awaiting = nil
+		return nil, nil, nil, false
+	}
+	if kind == responses.KindSubagentStep {
 		th.subagent = true
 	}
 	now := e.now()
@@ -585,7 +590,6 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 	// restarted mid-turn sees that turn's later steps first; they still
 	// carry the settings the turn started with, not the seeded ones.
 	seen, newTurn := th.codexTurn != "", th.codexTurn != m.TurnID
-	fresh := th.native.Model == ""
 	th.codexTurn = m.TurnID
 	picked := false
 	switch {
@@ -614,15 +618,6 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 		th.goalAnchor = ""
 		th.awaiting = nil
 		return nil, nil, nil, picked
-	}
-	if fresh && th.subagent {
-		// A subagent is new work, not a continuation of its parent's route.
-		// Start from the active Auto baseline (the smallest active allowed
-		// pair), whatever stronger allowed model the parent handed down.
-		if r, ok := cfg.Routes[config.TierMicro]; ok && r.Model != "" {
-			th.native, th.lastWritten, th.footer = r, r, r
-			th.tier, th.activity = config.TierMicro, ""
-		}
 	}
 	if th.held && th.pin == nil {
 		th.goalAnchor = ""
@@ -889,7 +884,18 @@ func (e *Engine) decideFirst(st *step, advice *classifier.Advice, askErr error) 
 		c = cell{tier: *st.pin, reason: policy.ReasonPinned, state: state, mode: st.routeMode}
 		th.turnPinned = true
 	} else {
-		c = e.choose(st, e.incumbent(st), advice, false)
+		inc := e.incumbent(st)
+		if th.subagent && th.requests == 0 {
+			// A subagent is new work, not a continuation of its parent's
+			// route. Its first routed step starts from the active Auto
+			// baseline (the smallest active allowed pair). Keep th.native as
+			// Codex's original so pause restoration and the source gate see
+			// what the host actually sent, even after a passed-through turn.
+			if r, ok := st.cfg.Routes[config.TierMicro]; ok && r.Model != "" {
+				inc = running{tier: config.TierMicro, route: r, mode: inc.mode}
+			}
+		}
+		c = e.choose(st, inc, advice, false)
 	}
 	th.advice = advice
 	th.state = c.state

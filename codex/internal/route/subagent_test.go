@@ -1,7 +1,11 @@
 package route
 
 import (
+	"context"
+	"io"
+	"log/slog"
 	"reflect"
+	"sync"
 	"testing"
 
 	"github.com/alexei-led/codex-router/internal/config"
@@ -51,6 +55,25 @@ func TestSubagentSourceMustBeAllowed(t *testing.T) {
 	}
 }
 
+func TestSubagentBaselineSurvivesAPassedThroughFirstTurn(t *testing.T) {
+	h := newHarness(t, autoRouteConfig())
+	h.apply(Command{Op: OpPause})
+	h.asker.script(answer(tier(config.TierMicro, 0.99)))
+
+	rw, ok := h.decide(req(high, userMsg(secretPrompt)), subagentMeta("child", "parent", "s1"))
+	wantUnchanged(t, rw, ok)
+	if h.asker.Calls() != 0 {
+		t.Fatalf("classifier calls = %d during a home pause, want 0", h.asker.Calls())
+	}
+
+	h.apply(Command{Op: OpResume})
+	rw, ok = h.decide(req(high, userMsg(secretPrompt)), subagentMeta("child", "parent", "s2"))
+	wantRoute(t, rw, ok, low)
+	if th := h.engine.lookup("child"); th == nil || th.native != high {
+		t.Fatalf("subagent native = %+v, want the original request %+v", th, high)
+	}
+}
+
 func TestSubagentWithoutActiveAllowedPairPasses(t *testing.T) {
 	cfg := autoRouteConfig()
 	cfg.AllowedModels = []config.AllowedModel{
@@ -81,6 +104,35 @@ func TestSubagentStepIsNotRoutedInTableMode(t *testing.T) {
 	if h.asker.Calls() != 0 {
 		t.Fatalf("classifier calls = %d, want 0 in table mode", h.asker.Calls())
 	}
+}
+
+func TestSubagentDecisionDoesNotRaceAllowedModelsUpdate(t *testing.T) {
+	h := newHarness(t, autoRouteConfig(), func(d *Deps) {
+		d.SaveAllowedModels = func([]config.AllowedModel) error { return nil }
+	})
+	h.engine.log = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		for range 200 {
+			if err := h.engine.Apply(Command{Op: OpAllowedModels, AllowedModels: autoRouteConfig().AllowedModels}); err != nil {
+				t.Errorf("Apply(OpAllowedModels): %v", err)
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		for range 200 {
+			_, _ = h.engine.Decide(context.Background(), req(high, userMsg(secretPrompt)), subagentMeta("child", "parent", "t1"))
+		}
+	}()
+	close(start)
+	wg.Wait()
 }
 
 func TestSubagentRouteLeavesMainStateAndSessionsAlone(t *testing.T) {
