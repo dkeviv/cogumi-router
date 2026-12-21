@@ -299,6 +299,9 @@ type Deps struct {
 	ProjectMode         func(threadID string) (config.RoutingMode, error)
 	LoadMode            func(threadID string) config.RoutingMode
 	SaveMode            func(threadID string, m config.RoutingMode)
+	// SaveAllowedModels validates and persists an allowedModels list. When
+	// nil, the engine rejects edits to the list.
+	SaveAllowedModels func([]config.AllowedModel) error
 }
 
 // Bounds on remembered state. RecentKept and StripCells are per thread.

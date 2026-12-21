@@ -49,6 +49,12 @@ func newRouter(o Options, log *slog.Logger, sink route.Sink) (*route.Engine, *ca
 		Config: o.Config, Catalog: store, Classifier: asker, ClassifierOffReason: why,
 		Logger: log, Home: h, Sink: sink, Cwd: launcherCwd(),
 	}
+	if o.ConfigPath != "" {
+		path := o.ConfigPath
+		d.SaveAllowedModels = func(list []config.AllowedModel) error {
+			return config.WriteAllowedModels(path, list)
+		}
+	}
 	d.ProjectMode = config.ProjectModes(d.Cwd)
 	if app, err := statedir.Dir(o.getenv); err != nil || h.ID == "" {
 		log.Warn("mode-store-unavailable", "err", err)

@@ -69,6 +69,7 @@ type Engine struct {
 	projectMode  func(threadID string) (config.RoutingMode, error)
 	loadMode     func(threadID string) config.RoutingMode
 	saveMode     func(threadID string, m config.RoutingMode)
+	saveAllowed  func([]config.AllowedModel) error
 	// modeSave serializes mode saves; see storeMode.
 	modeSave sync.Mutex
 	// reviews counts background classifier reviews in flight.
@@ -203,6 +204,7 @@ func New(d Deps) *Engine {
 		projectMode:  d.ProjectMode,
 		loadMode:     d.LoadMode,
 		saveMode:     d.SaveMode,
+		saveAllowed:  d.SaveAllowedModels,
 		cfg:          d.Config,
 		threads:      map[string]*list.Element{},
 		lru:          list.New(),

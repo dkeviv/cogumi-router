@@ -42,6 +42,9 @@ const defaultCodexBin = "codex"
 // Options configure Run and Serve.
 type Options struct {
 	Config config.Config
+	// ConfigPath is the file Config was loaded from. It lets a live
+	// allowedModels edit write back to the same file; empty disables it.
+	ConfigPath string
 	// RuntimeDir is the parent of the per-session dirs; empty means
 	// RuntimeBase of Env.
 	RuntimeDir string

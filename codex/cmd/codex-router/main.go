@@ -314,6 +314,7 @@ func (c cli) launch(configPath string, codexArgs []string) int {
 		return exitOK
 	}
 	o.Config = cfg
+	o.ConfigPath = configPath
 	code, err := launcher.Run(context.Background(), o)
 	if err != nil {
 		return c.fail(err)
@@ -725,6 +726,9 @@ func (c cli) brain(ctx context.Context, configPath string, args []string) int {
 	}
 	deps := route.Deps{
 		Config: cfg, Catalog: store, Classifier: asker, ClassifierOffReason: why, Logger: log, Home: h,
+	}
+	deps.SaveAllowedModels = func(list []config.AllowedModel) error {
+		return config.WriteAllowedModels(configPath, list)
 	}
 	models := catalog.NewCacheWatch(filepath.Join(h.Path, catalog.CacheFile), store, nil)
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
