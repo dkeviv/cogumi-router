@@ -142,3 +142,61 @@ export function allowedModelsEffort(config, model, effort) {
     return alias === name || config.models[alias]?.id === name;
   });
 }
+
+// The Claude subagent ladder uses the same capability language as Codex's
+// allowed-pair plan: demand 0..3 is the smallest capability that can serve
+// the subagent's task. Unlike native Claude Auto's price ranking, equal
+// capability takes the earlier allowedModels entry.
+const SUBAGENT_DEMAND = ['micro', 'low', 'medium', 'high'];
+
+/** @typedef {{ alias: string, model: string, effort: string, capability: number }} AllowedSubagentPair */
+
+// allowedSubagentPairs resolves the shared list into the model ids Claude
+// Code sends. It is [] without an allowedModels block.
+/** @param {any} config @param {any[]} [allowed] @returns {AllowedSubagentPair[]} */
+export function allowedSubagentPairs(config, allowed = config?.allowedModels) {
+  if (!Array.isArray(allowed) || allowed.length === 0) return [];
+  const out = [];
+  for (const entry of allowed) {
+    const alias = aliasFor(config, entry.model);
+    const spec = alias === null ? null : config.models?.[alias];
+    if (spec) out.push({ alias, model: spec.id, effort: entry.effort, capability: entry.capability });
+  }
+  return out;
+}
+
+// chooseAllowedSubagentPair selects the smallest allowed pair whose
+// capability meets the classifier's demand tier. If no pair reaches it,
+// reuse the strongest pair so a gap in the ratings cannot make the chosen
+// pair weaker. No advice uses demand zero; equal capabilities keep list
+// order.
+/** @param {AllowedSubagentPair[]} pairs @param {any} advice @returns {AllowedSubagentPair | null} */
+export function chooseAllowedSubagentPair(pairs, advice) {
+  if (!Array.isArray(pairs) || pairs.length === 0) return null;
+  const choice = typeof advice === 'string' ? advice : advice?.choice;
+  const demand = Math.max(0, SUBAGENT_DEMAND.indexOf(choice));
+  /** @type {AllowedSubagentPair | null} */
+  let fit = null;
+  for (const pair of pairs) {
+    if (pair.capability >= demand && (fit === null || pair.capability < fit.capability)) fit = pair;
+  }
+  if (fit) return fit;
+  /** @type {AllowedSubagentPair | null} */
+  let strongest = null;
+  for (const pair of pairs) if (strongest === null || pair.capability > strongest.capability) strongest = pair;
+  return strongest;
+}
+
+// allowedSubagentEffort is the ceiling helper for a subagent whose spawn did
+// not come through the allowed ladder (or whose chosen effort is not known).
+// An allowed effort is kept; any other effort becomes the highest allowed
+// one. Null means there is no allowedModels ceiling for this model, so the
+// caller must leave the explicit choice alone.
+export function allowedSubagentEffort(config, model, effort) {
+  const list = config?.allowedModels;
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const allowed = ALLOWED_MODEL_EFFORTS.filter((level) => allowedModelsEffort(config, model, level));
+  if (allowed.length === 0) return null;
+  if (allowed.includes(effort)) return effort;
+  return allowed.at(-1);
+}

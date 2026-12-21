@@ -5,7 +5,10 @@ import {
   aliasFor,
   allowedModelsEffort,
   allowedModelsSource,
+  allowedSubagentEffort,
+  allowedSubagentPairs,
   applyAllowedModels,
+  chooseAllowedSubagentPair,
   validateAllowedModels,
 } from '../lib/allowed-models.mjs';
 import { assessCandidates } from '../lib/auto-engine.mjs';
@@ -316,4 +319,49 @@ test('an effort outside allowedModels is not an eligible Auto candidate', () => 
   assert.equal(allowedModelsEffort(config, 'haiku', 'high'), false);
   assert.equal(allowedModelsEffort(config, 'haiku', 'medium'), true);
   assert.equal(allowedModelsEffort(loadConfig(), 'claude-haiku-5-5', 'max'), true, 'no list: no effort gate');
+});
+
+test('allowedSubagentPairs resolves the list to aliases and model ids', () => {
+  const config = loadConfig();
+  config.allowedModels = claudeAllowed;
+  assert.deepEqual(
+    allowedSubagentPairs(config).map(({ alias, model, effort, capability }) => [alias, model, effort, capability]),
+    [
+      ['haiku', 'claude-haiku-5-5', 'medium', 0],
+      ['haiku', 'claude-haiku-5-5', 'high', 1],
+      ['sonnet', 'claude-sonnet-5-5', 'medium', 2],
+      ['opus', 'claude-opus-5-5', 'high', 3],
+    ],
+  );
+  assert.deepEqual(allowedSubagentPairs(loadConfig()), []);
+});
+
+test('chooseAllowedSubagentPair picks the smallest pair meeting demand, then the strongest', () => {
+  const pairs = [
+    { alias: 'a', model: 'a', effort: 'low', capability: 0 },
+    { alias: 'b', model: 'b', effort: 'low', capability: 2 },
+    { alias: 'c', model: 'c', effort: 'high', capability: 2 },
+    { alias: 'd', model: 'd', effort: 'high', capability: 3 },
+  ];
+  assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'micro' }).alias, 'a');
+  assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'low' }).alias, 'b', 'a capability gap takes the next pair');
+  assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'medium' }).alias, 'b', 'equal capability keeps list order');
+  assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'high' }).alias, 'd');
+  assert.equal(chooseAllowedSubagentPair(pairs, null).alias, 'a');
+  assert.equal(
+    chooseAllowedSubagentPair(pairs.slice(0, 1), { choice: 'high' }).alias,
+    'a',
+    'no fitting pair reuses strongest',
+  );
+  assert.equal(chooseAllowedSubagentPair([], { choice: 'high' }), null);
+});
+
+test('allowedSubagentEffort clamps to an allowed effort and ignores an unlisted model', () => {
+  const config = loadConfig();
+  config.allowedModels = claudeAllowed;
+  assert.equal(allowedSubagentEffort(config, 'claude-haiku-5-5', 'high'), 'high');
+  assert.equal(allowedSubagentEffort(config, 'haiku', 'low'), 'high', 'unlisted effort becomes the allowed ceiling');
+  assert.equal(allowedSubagentEffort(config, 'claude-haiku-5-5', undefined), 'high');
+  assert.equal(allowedSubagentEffort(config, 'claude-fable-5-2', 'high'), null, 'unlisted model has no ceiling');
+  assert.equal(allowedSubagentEffort(loadConfig(), 'claude-haiku-5-5', 'low'), null, 'no list: leave effort alone');
 });
