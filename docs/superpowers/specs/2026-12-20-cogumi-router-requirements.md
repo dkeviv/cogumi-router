@@ -1,6 +1,6 @@
 # cogumi-router — Requirements
 
-**Status:** Implemented — the automated acceptance checks pass; no live Codex or Claude Code session has been run for this fork
+**Status:** In progress — v1 adds routed automatic subagents and explicit desktop-surface support
 
 **Date:** 2026-12-20
 
@@ -9,11 +9,13 @@
 **Companion documents:** [shared Auto contract](../../cogumi-auto.md) · [two-host design](2026-12-20-cogumi-two-hosts-design.md) · [Codex Auto plan](../../../codex/docs/superpowers/plans/2026-12-20-cogumi-router-auto.md) · [two-host plan](../plans/2026-12-20-cogumi-two-hosts.md)
 
 This is the requirements baseline for both adapters. Sections 1–3 are shared.
-Section 4 is the Codex CLI adapter (rules R1–R13); section 5 is the Claude
-Code adapter (rules L1–L13); section 6 states cross-host verification;
+Section 4 is the Codex adapter (rules R1–R14); section 5 is the Claude
+Code adapter (rules L1–L14); section 6 states cross-host verification;
 section 7 lists future work. *Must* is normative. A rule scoped to one host
 applies only to that host; everything a host already did before cogumi
-remains required unless a rule below changes it.
+remains required unless a rule below changes it. "Desktop" means Claude
+Desktop/VS Code for the Claude Code adapter and the Codex surface in the
+ChatGPT macOS app for the Codex adapter.
 
 ## 1. Intent
 
@@ -39,6 +41,12 @@ Codex follows its capability ladder (R1); Claude Code follows
 claude-router's native, price-aware Auto selection over the allowed pairs
 (S3). The adapters share the `allowedModels` contract below and its rules;
 they do not share runtime code.
+
+For v1 that rule applies to **automatically created subagents as well as to
+the main thread**: a subagent starts at the smallest active allowed pair,
+escalates only when its own work requires it, never leaves `allowedModels`,
+and never exceeds its model's allowed effort ceiling (§3 S8). A subagent is
+not required to use its parent's current model.
 
 Both routers remain local and fail-open. They do not replace the agent loop
 and do not require a hosted gateway. The allow-list and active-candidate
@@ -224,6 +232,68 @@ its original model.
   contract. Each adapter's own configuration reference describes its host's
   mapping, validation details and differences.
 
+### S8 — Automatically created subagents are routed work
+
+In Auto, an automatically created subagent is a routed work item in its own
+right. The key rule above applies to it directly:
+
+> A subagent starts at the smallest active allowed pair. It uses a stronger
+> allowed pair only when its own work needs it, and never selects a model or
+> an effort outside `allowedModels` or above that model's ceiling.
+
+- This covers the normal automatic delegation path: Codex's `thread_spawn`
+  subagent thread and Claude Code's Agent-tool subagent. It does not turn
+  internal maintenance work (compaction, memory consolidation, guardian or
+  review, title generation) into routing targets. Claude Code keeps its
+  existing exclusions for forks, teammates, workflow-script models, and
+  agents that pin a model; those keep the host's explicit model.
+- The same `allowedModels` block, active-candidate filter, capability
+  ratings, source gate and hard effort ceiling apply to a subagent. There
+  is no separate subagent allow list. No classifier answer, agent type,
+  legacy per-type model mapping or fallback may select an unlisted model or
+  an unlisted effort.
+- A subagent has its own route and its own routing state. Its demand input
+  is its own task, not the main thread's latest prompt. Routing it must not
+  change the main thread's model, tier, pin, pause/manual state, classifier
+  votes, context measurement, cache, reply count or cost tally.
+- Claude Code keeps its current one-model-per-subagent lifetime: the model
+  and allowed effort are chosen when the agent spawns. The effort must be
+  applied to that subagent's requests, not only to main-thread requests.
+  Codex routes each subagent thread through its existing Auto policy and
+  per-thread state.
+- If there is no active allowed pair, or a host request does not carry
+  unambiguous subagent identity, the request passes through unchanged. An
+  old host that cannot identify the subagent and an internal helper thread
+  are treated the same way: no classifier call and no rewrite.
+
+### S9 — Supported surfaces, including desktop apps
+
+The requirements apply to each host's normal user surfaces, not just a
+terminal launched by the router command.
+
+- **Claude Code.** The same plugin and hooks run in the terminal, Claude
+  Desktop and VS Code. Allowed-model editing, main-thread routing and
+  subagent routing must work there. Nothing may require a terminal-only
+  surface or a CLI-only environment variable.
+- **Codex.** Both the `codex-router` wrapper and the whole-home
+  `codex-router setup` path are supported. A Codex session in the ChatGPT
+  desktop app uses the same home configuration and router provider; it
+  must route main and automatic subagent requests without being launched by
+  the CLI wrapper.
+- The desktop path must not make model selection depend on observing a
+  particular app-server object. If the host does not expose the shared
+  daemon socket, request-level routing must still select and enforce the
+  allowed pair. A turn that starts on a model other than the route the
+  router last wrote for that thread is a manual pick and passes through;
+  request-model comparison is the evidence when settings notifications are
+  unavailable. A pick naming the model already on the wire changes no
+  routing result. Footer settings display still requires an observable
+  app-server.
+- Settings edited in an existing pane are written to the same per-home
+  config read by the desktop app. There is no desktop-only config file or
+  second allow list. Surface-specific UI may differ, but the routing result
+  and its limits must not.
+
 ### Intentional host differences
 
 These differences are normative, not accidental:
@@ -278,6 +348,10 @@ unless a rule below changes them.
 - **G10 — Reliability.** Fix the two high-severity routing-state bugs found
   in review (history replacement and delayed settings echo) with regression
   tests.
+- **G11 — Routed automatic subagents.** Automatically created `thread_spawn`
+  subagents obey the same `allowedModels`, capability and effort ceiling in
+  Auto as the main thread, with per-thread routing state and the smallest
+  active allowed pair as their baseline.
 
 ### 4.2 Non-goals for the Codex Auto milestone
 
@@ -285,9 +359,9 @@ unless a rule below changes them.
 - Porting the complete claude-router Auto demand engine, per-mode auto-use
   restrictions, fallback chains, or account/quota policies. This milestone
   ports the catalog and capability selection needed for the user's workflow.
-- Routing subagent requests. Subagents are shown, not changed. Their
-  request identity is not reliable enough in the tested Codex metadata to
-  route them safely; that needs a separate design.
+- Routing internal side threads (compaction, review, guardian,
+  memory-consolidation, title generation) or older hosts that do not provide
+  unambiguous subagent thread metadata. Those pass through unchanged.
 - Cross-provider model switching. Cross-harness support is the separate
   Claude Code adapter in §5; only the `allowedModels` contract is shared.
 - A synthetic "Auto" model in the picker. The picker stays a real model
@@ -470,8 +544,42 @@ Add a `SubagentStart` hook to the plugin. On that event, print one
 
 If neither an identifier/type nor a model is present, print `{}`. The hook
 must remain fail-open and bounded by its existing 200 ms budget. It must
-not change or route the subagent's request. This is observability, not
-subagent routing.
+not change the subagent's request. This hook is observability only; R14 is
+the separate subagent-routing requirement.
+
+#### R14 — Automatic subagent threads in Auto
+
+An automatically created Codex subagent has a thread of its own. Route it
+under the same shared rule as the main thread:
+
+- **Identity.** A routable automatic subagent request is a `request_kind:
+  "turn"` with `subagent_kind: "thread_spawn"`, `thread_source: "subagent"`,
+  a nonempty `thread_id` and `parent_thread_id`, and the
+  `x-openai-subagent: collab_spawn` header. Both metadata fields are
+  required; `x-openai-subagent` alone is insufficient because review and
+  guardian requests also carry it. If any field is missing, or the thread
+  id equals its parent's, pass through unchanged.
+- **Eligibility.** The normal Auto source gate still applies: Auto must be
+  on and the request's model must be in `allowedModels`. A subagent does not
+  bypass the source gate, its own thread's pause or manual hold, or
+  table-mode rules. It does not inherit the parent thread's per-thread
+  pause, manual hold, pin, votes or tier.
+- **Selection.** A subagent thread uses its own thread key and the same
+  effective Auto plan from R1. Its classifier input is the subagent's own
+  work, not the main thread's prompt or tier. It starts on the active plan's
+  smallest allowed pair and may move up through that plan only as its own
+  work requires it; it never selects an unlisted model/effort pair. It does
+  not inherit the parent's current model as its incumbent or initial tier.
+- **Isolation.** Its decisions, classifier votes, context measurement,
+  cache ledger, switches, reply count and cost tally belong to its own
+  thread and must not change the main thread's state. Routing a subagent
+  must not write or impose a pin, pause, manual hold or `/model` choice.
+- **Visibility.** The existing transcript `SubagentStart` line stays. A
+  routed subagent thread must not become a top-level row in the sessions
+  list; the main session remains the row a user controls.
+- **Pass-through.** Requests that fail the identity or eligibility checks,
+  and internal review/compaction/guardian/memory/title threads, are never
+  classified or rewritten. R8's hook remains unchanged.
 
 #### R9 — Install-time Auto starter
 
@@ -604,6 +712,19 @@ capability rating, without editing JSON.
 13. The Codex Policy screen shows each active catalog model's allowed max
     effort and every eligible capability rating; changing either sends an
     allowed-models command, and an invalid change changes nothing.
+14. A `thread_spawn` subagent request with the required metadata is routed
+    under the same active allowed plan. Its first turn starts from the
+    smallest active allowed pair, a higher allowed pair is used only when
+    its own demand requires it, and no unlisted model/effort is selected.
+15. A subagent has independent state: routing it does not change the main
+    thread's model, tier, classifier votes, context, tally, pin or hold,
+    and the subagent thread does not become a top-level sessions-list row.
+16. Review, compaction, guardian, memory and title threads, malformed or
+    missing subagent identity, and the old metadata shape pass through with
+    no classifier call and no rewrite.
+17. A subagent route is enforced through the whole-home (desktop) path from
+    request metadata alone; it does not rely on the CLI wrapper or a shared
+    daemon socket.
 
 ## 5. Claude Code adapter requirements
 
@@ -629,6 +750,10 @@ config contract, its mapping into native config, and the source gate.
 - **LG5 — Shared conformance.** Claude tests run the common fixture and
   cover mapping, gating, config patching and an end-to-end pinned Auto
   route.
+- **LG6 — Subagents obey the allowed list and ceiling.** Automatically
+  created Claude Code subagents choose model and effort from the active
+  allowed pairs, start at the smallest pair and keep their effort within the
+  selected model's ceiling.
 
 ### 5.2 Configuration and mapping
 
@@ -711,9 +836,10 @@ outside the list is never rewritten.
 
 When no `allowedModels` is configured, claude-router's native capability
 and `autoUse` settings apply exactly as before, including a native Auto
-config without a list. The cogumi bridge does not rewrite claude-router's
-UI, commands, activity routing or subagent routing; its existing display
-and `/router` controls continue to report and control the chosen engine.
+config without a list. With a list, L14 governs automatic subagents; the
+cogumi bridge does not otherwise rewrite claude-router's UI, commands or
+activity routing. Its existing display and `/router` controls continue to
+report and control the chosen engine.
 
 ### 5.3 Compatibility, install and security
 
@@ -741,6 +867,40 @@ and `/router` controls continue to report and control the chosen engine.
   entries and keeps existing ratings. The edit is part of the existing
   draft, Save/Discard and conflict flow; an invalid save writes nothing and
   reports the validator's reason.
+
+#### L14 — Allowed-model subagents and their effort
+
+When `allowedModels` is present, Auto and the existing `subagentRouting: on`
+path, a Claude Code Agent-tool subagent is routed from the allowed pairs:
+
+- Use the active allowed pairs as the subagent's ladder. Map its own
+  classifier advice (`micro`, `low`, `medium`, `high`) to capability demand
+  0, 1, 2, 3 and choose the smallest remaining allowed pair whose capability
+  meets that demand, reusing the strongest allowed pair when there is a
+  gap. Equal capability takes the earlier allowed-list entry. With no
+  advice, use the smallest active allowed pair. A type alias
+  or the legacy `subagents.light`/`standard`/`heavy` model names must not
+  select a model outside the list; if one names an unlisted model, use the
+  allowed ladder instead.
+- Choose at `agent.spawn` and keep the chosen model for the agent's
+  lifetime, as today. The chosen allowed effort must be applied to every
+  request of that subagent through the `turn.step` hook; `agent.spawn`
+  alone cannot set effort. An effort above the model's ceiling, or an
+  effort not in its allowed pairs, must never leave the hook. If an agent
+  was not spawned through the routed path but its model has allowed pairs,
+  preserve its model and apply the same ceiling before its request goes
+  out. A model outside `allowedModels` is an explicit choice and is left
+  completely untouched, with its effort as well.
+- The spawn's own prompt/description is the classifier input. Existing
+  pass-through decisions (fork, teammate, workflow's own model, explicit or
+  pinned model, unreadable/unlisted type) stay unchanged. If there is no
+  active allowed pair, or the session is not Auto-ready, pass the spawn
+  through; never fall back to an unlisted legacy model.
+- The subagent's chosen route must not change the main thread's model,
+  tier, votes, context, cache or tally. Its usage is recorded in the
+  existing subagent store/band; it must not be counted as a main reply.
+- No `allowedModels`: claude-router's native subagent routing and effort
+  behaviour are unchanged.
 
 ### 5.4 Claude Code acceptance criteria
 
@@ -770,6 +930,19 @@ and `/router` controls continue to report and control the chosen engine.
 9. The Claude Policy tab exposes allowed-model max effort and eligible
    capability controls in terminal and graphical rendering; a save applies
    the new `allowedModels` list through the routing patch path.
+10. With `allowedModels`, an automatically spawned Claude Code subagent
+    receives a model and effort selected from the active allowed pairs. Its
+    first/baseline target is the smallest allowed pair and a higher pair is
+    used only when its own classifier demand requires it. A blank mapping
+    or an unlisted legacy type target never selects an unlisted model.
+11. The selected effort is applied to every step of that subagent; no
+    subagent request leaves with an effort above the model ceiling or an
+    effort absent from the allowed pairs. Locking the model at spawn, the
+    main thread's state, and the existing subagent store/band remain
+    unchanged.
+12. Without `allowedModels`, claude-router's native subagent routing and
+    effort behaviour are unchanged. With no active allowed pair, a spawn
+    passes through without classification or rewrite.
 
 ## 6. Cross-host verification and current status
 
@@ -810,9 +983,6 @@ this document:
 
 - Port the remaining claude-router Auto demand engine and user controls
   (per-mode auto restrictions, capability/cost selection, fallback chains).
-- Route Codex subagents once a stable agent identity and thread ownership
-  model is verified against a supported Codex build. Claude Code keeps
-  claude-router's existing subagent routing.
 - Show the upstream-served model when it differs from the selected route.
 - Share more policy/catalog code between the Go and JavaScript adapters if
   it can be done without merging their runtimes.
