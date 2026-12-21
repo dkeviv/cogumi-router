@@ -345,7 +345,11 @@ test('chooseAllowedSubagentPair picks the smallest pair meeting demand, then the
   ];
   assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'micro' }).alias, 'a');
   assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'low' }).alias, 'b', 'a capability gap takes the next pair');
-  assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'medium' }).alias, 'b', 'equal capability keeps list order');
+  assert.equal(
+    chooseAllowedSubagentPair(pairs, { choice: 'medium' }).alias,
+    'c',
+    'the lower tier used the first equal pair',
+  );
   assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'high' }).alias, 'd');
   assert.equal(chooseAllowedSubagentPair(pairs, null).alias, 'a');
   assert.equal(
@@ -354,6 +358,25 @@ test('chooseAllowedSubagentPair picks the smallest pair meeting demand, then the
     'no fitting pair reuses strongest',
   );
   assert.equal(chooseAllowedSubagentPair([], { choice: 'high' }), null);
+});
+
+test('chooseAllowedSubagentPair builds the full demand ladder before choosing a tier', () => {
+  const pairs = [
+    { alias: 'one', model: 'one', effort: 'low', capability: 1 },
+    { alias: 'two', model: 'two', effort: 'low', capability: 2 },
+  ];
+  assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'micro' }).alias, 'one');
+  assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'low' }).alias, 'two', 'micro already used the lower pair');
+  assert.equal(chooseAllowedSubagentPair(pairs, { choice: 'high' }).alias, 'two', 'the strongest pair repeats');
+  const tied = [
+    { alias: 'first', model: 'first', effort: 'low', capability: 2 },
+    { alias: 'second', model: 'second', effort: 'low', capability: 2 },
+  ];
+  assert.equal(
+    chooseAllowedSubagentPair(tied, { choice: 'micro' }).alias,
+    'first',
+    'equal capability keeps list order',
+  );
 });
 
 test('allowedSubagentEffort clamps to an allowed effort and ignores an unlisted model', () => {

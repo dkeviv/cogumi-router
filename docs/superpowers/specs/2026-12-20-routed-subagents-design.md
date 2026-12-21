@@ -128,10 +128,11 @@ therefore splits the work:
 
 1. At `agent.spawn`, after the existing eligibility/pass-through checks,
    use the active allowed pairs as the subagent ladder. Map
-  `micro/low/medium/high` advice to capability demand 0/1/2/3 and take the
-  smallest allowed pair at or above it (reuse the strongest pair when the
-  list has a gap; equal capability takes the earlier list entry). With no
-  advice, take the smallest active allowed pair.
+   `micro/low/medium/high` advice to capability demand 0/1/2/3. Build the
+   four demand routes in order like codex's ladder: each takes the smallest
+   unused allowed pair at or above its demand; after every pair is used,
+   reuse the strongest pair. Equal capability takes the earlier list
+   entry. With no advice, use the smallest active allowed pair.
    The chosen model is sent as the spawn's model. The chosen effort is kept
    with the spawned agent id; the model remains the one model the subagent
    uses for its lifetime.

@@ -165,26 +165,37 @@ export function allowedSubagentPairs(config, allowed = config?.allowedModels) {
   return out;
 }
 
-// chooseAllowedSubagentPair selects the smallest allowed pair whose
-// capability meets the classifier's demand tier. If no pair reaches it,
-// reuse the strongest pair so a gap in the ratings cannot make the chosen
-// pair weaker. No advice uses demand zero; equal capabilities keep list
-// order.
+// chooseAllowedSubagentPair builds the full demand ladder and returns the
+// route for the classifier's tier. Each tier takes the first unused allowed
+// pair whose capability reaches it; if none does, the strongest pair is
+// reused so a gap in the ratings cannot make the chosen pair weaker. No
+// advice uses demand zero; equal capabilities keep list order.
 /** @param {AllowedSubagentPair[]} pairs @param {any} advice @returns {AllowedSubagentPair | null} */
 export function chooseAllowedSubagentPair(pairs, advice) {
   if (!Array.isArray(pairs) || pairs.length === 0) return null;
   const choice = typeof advice === 'string' ? advice : advice?.choice;
   const demand = Math.max(0, SUBAGENT_DEMAND.indexOf(choice));
-  /** @type {AllowedSubagentPair | null} */
-  let fit = null;
-  for (const pair of pairs) {
-    if (pair.capability >= demand && (fit === null || pair.capability < fit.capability)) fit = pair;
+  /** @type {AllowedSubagentPair[]} */
+  const routes = [];
+  const used = new Array(pairs.length).fill(false);
+  for (let tier = 0; tier < SUBAGENT_DEMAND.length; tier++) {
+    /** @type {AllowedSubagentPair | null} */
+    let best = null;
+    for (const [i, candidate] of pairs.entries()) {
+      if (used[i] || candidate.capability < tier) continue;
+      if (best === null || candidate.capability < best.capability) best = candidate;
+    }
+    if (best === null) {
+      for (const candidate of pairs) {
+        if (best === null || candidate.capability > best.capability) best = candidate;
+      }
+    }
+    if (best === null) return null;
+    routes.push(best);
+    const at = pairs.indexOf(best);
+    if (at >= 0) used[at] = true;
   }
-  if (fit) return fit;
-  /** @type {AllowedSubagentPair | null} */
-  let strongest = null;
-  for (const pair of pairs) if (strongest === null || pair.capability > strongest.capability) strongest = pair;
-  return strongest;
+  return routes[demand] ?? null;
 }
 
 // allowedSubagentEffort is the ceiling helper for a subagent whose spawn did
