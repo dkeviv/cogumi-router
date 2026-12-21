@@ -57,6 +57,7 @@ var (
 type Engine struct {
 	cat          catalog.Source
 	ask          classifier.Asker
+	subAsk       classifier.Asker
 	askOff       string // why ask is nil
 	now          func() time.Time
 	sink         Sink
@@ -192,9 +193,14 @@ func New(d Deps) *Engine {
 		d.Catalog = &catalog.Store{}
 	}
 	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+	subAsk := d.SubagentClassifier
+	if subAsk == nil {
+		subAsk = d.Classifier
+	}
 	e := &Engine{
 		cat:          d.Catalog,
 		ask:          d.Classifier,
+		subAsk:       subAsk,
 		askOff:       d.ClassifierOffReason,
 		now:          d.Now,
 		sink:         d.Sink,
@@ -433,7 +439,22 @@ func (e *Engine) planRoute(st *step, mode config.RoutingMode, tier config.Tier, 
 			r = fallback
 		}
 	}
+	r = activeAutoRoute(st.cfg, st.cat, tier, r)
 	return routePlan{preferred: preferred, route: r, eligible: e.fits(st, r)}
+}
+
+// activeAutoRoute keeps a planned target inside the active allowed plan. The
+// built-in mode and activity preferences (and the generic transform they fall
+// through to) can name a pair the user did not allow. The tier's Auto plan
+// route is then the only target; preferred is left for the unavailable reason.
+func activeAutoRoute(cfg config.Config, cat catalog.Catalog, tier config.Tier, r config.Route) config.Route {
+	if cfg.RoutingEngine != config.RoutingEngineAuto || r.Model == "" || auto.IsActivePair(cfg, cat, r) {
+		return r
+	}
+	if fallback := cfg.RouteFor(tier, ""); auto.IsActivePair(cfg, cat, fallback) {
+		return fallback
+	}
+	return r
 }
 
 // Decide returns the rewrite for one request, or false to forward it
@@ -468,7 +489,7 @@ func (e *Engine) Decide(ctx context.Context, req *responses.Request, m responses
 			return responses.Rewrite{}, false
 		}
 	}
-	th := e.thread(key)
+	th := e.threadFor(key, kind == responses.KindSubagentStep)
 	th.step.Lock()
 	defer th.step.Unlock()
 	if ctx.Err() != nil {
@@ -758,6 +779,12 @@ func (e *Engine) prefetchProject(th *thread, m responses.Meta) projectRead {
 		return projectRead{}
 	}
 	mode, err := e.projectMode(th.id)
+	if err == nil && mode == "" && (th.subagent || responses.Classify(m) == responses.KindSubagentStep) && m.ParentThreadID != "" {
+		// The whole-home brain knows the main parent's cwd but does not follow
+		// child threads. A child inherits the repository context of its work,
+		// not its parent's routing state, so use that cwd for the project file.
+		mode, err = e.projectMode(m.ParentThreadID)
+	}
 	return projectRead{mode: mode, err: err, done: true}
 }
 
@@ -827,7 +854,8 @@ func (e *Engine) bind(th *thread, account string) {
 // classify asks the classifier for the turn's first step; a panic counts as
 // a failure.
 func (e *Engine) classify(ctx context.Context, st *step) (advice *classifier.Advice, err error) {
-	if e.ask == nil {
+	ask := e.askerFor(st.th)
+	if ask == nil {
 		return nil, errNoClassifier
 	}
 	defer func() {
@@ -838,7 +866,7 @@ func (e *Engine) classify(ctx context.Context, st *step) (advice *classifier.Adv
 	}()
 	ctx, cancel := context.WithTimeout(ctx, st.cfg.DecideTimeout())
 	defer cancel()
-	a, err := e.ask.Ask(ctx, st.classifierInput())
+	a, err := ask.Ask(ctx, st.classifierInput())
 	if err != nil {
 		e.log.Warn("classifier failed", "thread", st.meta.ThreadID, "turn", st.meta.TurnID, "code", err.Error())
 		return nil, err
@@ -855,7 +883,9 @@ func (e *Engine) decideFirst(st *step, advice *classifier.Advice, askErr error) 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	th := st.th
-	e.noteLatency(advice)
+	if !th.subagent {
+		e.noteLatency(advice)
+	}
 	if e.paused || th.paused || th.manual || th.epoch != st.epoch || th.requestID != st.meta.RequestID || st.ctx.Err() != nil {
 		e.abandonLocked(st)
 		return Decision{}, false
@@ -957,7 +987,7 @@ func (e *Engine) decideLater(st *step) (Decision, *review) {
 	}
 	var job *review
 	every := st.policy.ReviewEveryRequests
-	if every > 0 && e.ask != nil && !th.turnPinned && th.review == nil && th.requests-th.reviewedAt >= every {
+	if every > 0 && e.askerFor(th) != nil && !th.turnPinned && th.review == nil && th.requests-th.reviewedAt >= every {
 		ctx, cancel := context.WithTimeout(context.Background(), st.cfg.DecideTimeout())
 		job = &review{ctx: ctx, cancel: cancel, done: make(chan struct{}), upTo: st.facts.Items, input: st.req.Context()}
 		th.review, th.reviewedAt = job, th.requests
@@ -989,7 +1019,7 @@ func (e *Engine) startReview(th *thread, job *review, in classifier.Input) {
 					e.log.Error("classifier review failed", "thread", th.id, "panic", panicText(r))
 				}
 			}()
-			if a, err := e.ask.Ask(job.ctx, in); err == nil {
+			if a, err := e.askerFor(th).Ask(job.ctx, in); err == nil {
 				advice = &a
 			} else {
 				e.log.Warn("classifier review failed", "thread", th.id, "code", err.Error())
@@ -997,7 +1027,9 @@ func (e *Engine) startReview(th *thread, job *review, in classifier.Input) {
 		}()
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		e.noteLatency(advice)
+		if !th.subagent {
+			e.noteLatency(advice)
+		}
 		if th.review != job {
 			return
 		}
@@ -1034,7 +1066,7 @@ func (e *Engine) finish(st *step, c cell) Decision {
 		return st.routeIn(c.mode, t, activityFor(t))
 	}
 	if cfg.RoutingEngine == config.RoutingEngineAuto && c.route.Model != "" && !auto.IsActivePair(cfg, st.cat, c.route) {
-		c.route = st.routeIn(c.mode, c.tier, activityFor(c.tier))
+		c.route = st.cfg.RouteFor(c.tier, "")
 		c.reason = ReasonUnavailable
 	}
 	window := e.window(st, routeFor)
@@ -1300,13 +1332,20 @@ func (th *thread) remember(d Decision) {
 // thread returns the thread for key, creating it and evicting the least
 // recently used one past MaxThreads.
 func (e *Engine) thread(key string) *thread {
+	return e.threadFor(key, false)
+}
+
+// threadFor returns the thread for key and marks a newly created one with its
+// routing role. The role is set before eviction so a new subagent can never
+// displace a main thread just by being created.
+func (e *Engine) threadFor(key string, subagent bool) *thread {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if el, ok := e.threads[key]; ok {
 		e.lru.MoveToFront(el)
 		return el.Value.(*thread)
 	}
-	return e.add(key)
+	return e.addKind(key, subagent)
 }
 
 // add creates the thread for key under e.mu. Past MaxThreads it evicts the
@@ -1314,24 +1353,43 @@ func (e *Engine) thread(key string) *thread {
 // hold is the user's word and outlives the bound, so the count can exceed
 // MaxThreads by the threads with intent.
 func (e *Engine) add(key string) *thread {
-	th := &thread{id: key, stats: newTally()}
+	return e.addKind(key, false)
+}
+
+func (e *Engine) addKind(key string, subagent bool) *thread {
+	th := &thread{id: key, stats: newTally(), subagent: subagent}
 	if e.loadMode != nil {
 		th.mode = e.loadMode(key)
 	}
 	e.threads[key] = e.lru.PushFront(th)
-	for el := e.lru.Back(); el != nil && e.lru.Len() > MaxThreads; {
-		prev := el.Prev()
-		if old := el.Value.(*thread); old != th && !old.hasIntent() {
-			e.lru.Remove(el)
-			delete(e.threads, old.id)
-			e.ledger.Forget(old.id)
-			if old.review != nil {
-				old.review.cancel()
+	// Idle subagent threads go first. A subagent arrival never evicts a main
+	// thread; when every slot holds main threads the count may exceed the cap
+	// by that one child until a main thread arrives or another child replaces it.
+	for pass := 0; pass < 2 && e.lru.Len() > MaxThreads; pass++ {
+		for el := e.lru.Back(); el != nil && e.lru.Len() > MaxThreads; {
+			prev := el.Prev()
+			if old := el.Value.(*thread); old != th && !old.hasIntent() &&
+				(pass == 0 && old.subagent || pass == 1 && !th.subagent && !old.subagent) {
+				e.lru.Remove(el)
+				delete(e.threads, old.id)
+				e.ledger.Forget(old.id)
+				e.forgetWrites(old.id)
+				if old.review != nil {
+					old.review.cancel()
+				}
 			}
+			el = prev
 		}
-		el = prev
 	}
 	return th
+}
+
+// forgetWrites lets a settings-writing sink release state for an evicted
+// thread. Optional: older sinks keep their own retention policy.
+func (e *Engine) forgetWrites(thread string) {
+	if f, ok := e.sink.(SettingsForgetter); ok {
+		e.emit(func() { f.ForgetWrites(thread) })
+	}
 }
 
 // hasIntent says the thread holds a pause, a pin or a manual hold.
@@ -1465,6 +1523,15 @@ func (e *Engine) health() classifier.Health {
 		return classifier.Health{}
 	}
 	return e.ask.Health()
+}
+
+// askerFor isolates automatic subagent classification from the main client's
+// single slot and failure breaker when the host supplies a second client.
+func (e *Engine) askerFor(th *thread) classifier.Asker {
+	if th != nil && th.subagent && e.subAsk != nil {
+		return e.subAsk
+	}
+	return e.ask
 }
 
 func rewriteOf(d Decision) (responses.Rewrite, bool) {

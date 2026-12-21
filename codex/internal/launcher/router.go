@@ -45,8 +45,9 @@ func newRouter(o Options, log *slog.Logger, sink route.Sink) (*route.Engine, *ca
 	if asker == nil {
 		log.Warn("classifier-disabled", "reason", why)
 	}
+	subAsker, _ := classifier.Configured(o.Config.Classifier, o.Config.Classifiers, o.getenv)
 	d := route.Deps{
-		Config: o.Config, Catalog: store, Classifier: asker, ClassifierOffReason: why,
+		Config: o.Config, Catalog: store, Classifier: asker, SubagentClassifier: subAsker, ClassifierOffReason: why,
 		Logger: log, Home: h, Sink: sink, Cwd: launcherCwd(),
 	}
 	if o.ConfigPath != "" {

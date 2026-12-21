@@ -724,8 +724,10 @@ func (c cli) brain(ctx context.Context, configPath string, args []string) int {
 	if asker == nil {
 		log.Warn("classifier-disabled", "reason", why)
 	}
+	subAsker, _ := classifier.Configured(cfg.Classifier, cfg.Classifiers, c.getenv)
 	deps := route.Deps{
-		Config: cfg, Catalog: store, Classifier: asker, ClassifierOffReason: why, Logger: log, Home: h,
+		Config: cfg, Catalog: store, Classifier: asker, SubagentClassifier: subAsker,
+		ClassifierOffReason: why, Logger: log, Home: h,
 	}
 	deps.SaveAllowedModels = func(list []config.AllowedModel) error {
 		return config.WriteAllowedModels(configPath, list)

@@ -280,6 +280,13 @@ type SettingsRestorer interface {
 	RestoreWrite(thread string, r config.Route)
 }
 
+// SettingsForgetter is optionally implemented by a Sink that retains
+// per-thread settings state. ForgetWrites drops it when the engine evicts that
+// thread; it runs under the engine lock and must not block or call the engine.
+type SettingsForgetter interface {
+	ForgetWrites(thread string)
+}
+
 // Deps are the engine's boundaries. Home names the Codex home the engine
 // routes for; Cwd gives a thread's working directory (nil: unknown).
 // Intent is the saved intent to start from; IntentLost says it could not be
@@ -298,6 +305,9 @@ type Deps struct {
 	Config     config.Config
 	Catalog    catalog.Source
 	Classifier classifier.Asker
+	// SubagentClassifier is the optional independent client/breaker for
+	// automatic thread_spawn subagent classification. Nil shares Classifier.
+	SubagentClassifier classifier.Asker
 	// ClassifierOffReason is why Classifier is nil; the snapshot shows it.
 	ClassifierOffReason string
 	Now                 func() time.Time

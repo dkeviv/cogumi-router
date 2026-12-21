@@ -1,0 +1,19 @@
+{
+  "analysis_file": ".fa/analysis.json",
+  "high_risk_modules": [
+    {
+      "name": "codex-routing-state",
+      "paths": [
+        "codex/internal/route/**",
+        "codex/internal/responses/**"
+      ]
+    },
+    {
+      "name": "claude-routing-state",
+      "paths": [
+        "claude/hooks/native-router.mjs",
+        "claude/lib/**"
+      ]
+    }
+  ]
+}

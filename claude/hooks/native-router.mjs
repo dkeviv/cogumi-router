@@ -3865,6 +3865,20 @@ async function decideSpawn($, router, cfg, e, definition, signal) {
   let alias = typeRoute(cfg, e, definition).route;
   let failed = false;
   let advice = null;
+  const allowedMode = cfg.routingEngine === 'auto' && Array.isArray(cfg.allowedModels) && cfg.allowedModels.length > 0;
+  /** @type {Awaited<ReturnType<typeof $.settings.read>> | null} */
+  const settings = allowedMode ? await $.settings.read().catch(() => null) : null;
+  /** @type {ReturnType<typeof allowedSubagentPairs> | null} */
+  let allowedPairs = null;
+  if (allowedMode) {
+    // An unavailable allowed pair is a pass-through before anything is sent to
+    // the classifier: its task text must not leave in a no-target state.
+    if (!settings) return { choice: 'core', model: null, failed };
+    allowedPairs = allowedSubagentPairs(cfg).filter((candidate) =>
+      isModelAllowed(candidate.model, settings.availableModels, e.parentModel),
+    );
+    if (allowedPairs.length === 0) return { choice: 'core', model: null, failed };
+  }
   if (alias === CLASSIFY) {
     const entry = activeClassifier(cfg);
     const credentials = await resolveCredentials(entry, (name) => settingOf($, router, name));
@@ -3885,17 +3899,14 @@ async function decideSpawn($, router, cfg, e, definition, signal) {
     failed = !result.advice;
   }
   // Settings that cannot be read may hold an availableModels list, so the model is not sent.
-  const settings = await $.settings.read().catch(() => null);
-  if (!settings) return { choice: 'core', model: null, failed };
+  const resolvedSettings = settings ?? (await $.settings.read().catch(() => null));
+  if (!resolvedSettings) return { choice: 'core', model: null, failed };
   let model;
   let effort;
-  if (cfg.routingEngine === 'auto' && Array.isArray(cfg.allowedModels) && cfg.allowedModels.length > 0) {
+  if (allowedPairs !== null) {
     // The allowed pair ladder replaces the legacy per-type/light-standard-heavy model choice.
     // An unlisted alias is never a candidate; fixed types with no advice use the baseline.
-    const pairs = allowedSubagentPairs(cfg).filter((candidate) =>
-      isModelAllowed(candidate.model, settings.availableModels, e.parentModel),
-    );
-    const pair = chooseAllowedSubagentPair(pairs, advice);
+    const pair = chooseAllowedSubagentPair(allowedPairs, advice);
     if (!pair) return { choice: 'core', model: null, failed };
     alias = pair.alias;
     model = pair.model;
@@ -3903,7 +3914,7 @@ async function decideSpawn($, router, cfg, e, definition, signal) {
   } else {
     // The full id, not an alias: a family alias would resolve to the parent's exact model when the families match.
     model = alias ? cfg.models[alias].id : null;
-    if (!model || !isModelAllowed(model, settings.availableModels, e.parentModel))
+    if (!model || !isModelAllowed(model, resolvedSettings.availableModels, e.parentModel))
       return { choice: 'core', model: null, failed };
   }
   // The router's own override is suppressed when its chosen model is held out right now: the spawn keeps Claude
@@ -3934,6 +3945,9 @@ async function spawnAgent($, router, e, next) {
   if (cfg.subagentRouting === 'off') return next(e);
   const view = router.view ?? (await readView($, router));
   if (view.phase === 'unavailable' || (await modeOf($, router, view.mode)) === 'manual') return next(e);
+  // The source-model gate is the same one mainStep applies: /router on does not
+  // make a session whose selected model is outside allowedModels routable.
+  if (cfg.routingEngine === 'auto' && !allowedModelsSource(cfg, await $.session.model())) return next(e);
   const definition = await agentDefinition($, router, e);
   const pass = passReason(cfg, e, definition);
   const decision = pass ? null : await decideSpawn($, router, cfg, e, definition, next.signal).catch(() => null);
@@ -4022,6 +4036,10 @@ async function* stepAgent($, router, e, next) {
     if (view.phase !== 'unavailable' && (await modeOf($, router, view.mode)) !== 'manual') {
       const chosen = router.agentEfforts.get(e.agentId);
       effort = allowedSubagentEffort(router.config, e.model, chosen ?? e.effort);
+      // A model the ladder chose keeps its chosen effort after a reload drops
+      // that model from the list. Do not let the host's raw effort replace it;
+      // an explicit unlisted model has no saved entry and is left untouched.
+      if (effort == null && chosen != null) effort = chosen;
     }
   }
   const stepInput = effort != null && effort !== e.effort ? { ...e, effort } : e;

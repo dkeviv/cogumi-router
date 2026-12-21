@@ -267,6 +267,10 @@ func (b *Brain) OnDecision(d route.Decision) {
 	}
 }
 
+// ForgetWrites releases the settings writer's per-thread state after the
+// routing engine evicts that thread.
+func (b *Brain) ForgetWrites(thread string) { b.w.Forget(thread) }
+
 // DiscardWrites drops queued footer writes after the engine records a
 // manual /model pick, and returns the routes already sent that may echo.
 func (b *Brain) DiscardWrites(thread string) []config.Route {

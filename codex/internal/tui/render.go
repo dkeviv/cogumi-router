@@ -692,7 +692,8 @@ func savedParts(st route.Stats, prefix string) [][]seg {
 }
 
 // mainThreadOnly says which requests a cost covers: the tally has only
-// main-thread replies, since subagents and compaction pass through unrouted.
+// main-thread replies; subagents have their own thread state and compaction
+// passes through unrouted.
 var mainThreadOnly = []seg{dim("main thread")}
 
 // dollars is a dollar amount at two decimals. An amount under a cent that is not

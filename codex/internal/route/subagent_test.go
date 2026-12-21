@@ -2,11 +2,13 @@ package route
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alexei-led/codex-router/internal/config"
 	"github.com/alexei-led/codex-router/internal/responses"
@@ -28,6 +30,17 @@ func TestSubagentStartsAtSmallestAllowedPair(t *testing.T) {
 	rw, ok := h.decide(req(high, userMsg(secretPrompt)), subagentMeta("child", "parent", "s1"))
 
 	wantRoute(t, rw, ok, low)
+}
+
+func TestSubagentUsesAllowedPlanNotUnlistedPreference(t *testing.T) {
+	cfg := autoRouteConfig()
+	cfg.Mode = config.ModeQuality
+	h := newHarness(t, cfg)
+	h.asker.script(answer(tier(config.TierMedium, 0.99)))
+
+	rw, ok := h.decide(req(high, userMsg(secretPrompt)), subagentMeta("child", "parent", "s1"))
+
+	wantRoute(t, rw, ok, terraMedium())
 }
 
 func TestSubagentEscalatesOnItsOwnClassifierAdvice(t *testing.T) {
@@ -140,7 +153,11 @@ func TestSubagentDecisionDoesNotRaceAllowedModelsUpdate(t *testing.T) {
 
 func TestSubagentRouteLeavesMainStateAndSessionsAlone(t *testing.T) {
 	h := newHarness(t, autoRouteConfig())
-	h.asker.script(answer(tier(config.TierHigh, 0.99)), answer(tier(config.TierMicro, 0.99)))
+	mainAdvice := tier(config.TierHigh, 0.99)
+	mainAdvice.Latency = 10 * time.Millisecond
+	subagentAdvice := tier(config.TierMicro, 0.99)
+	subagentAdvice.Latency = 20 * time.Millisecond
+	h.asker.script(answer(mainAdvice), answer(subagentAdvice))
 	if _, ok := h.decide(req(autoLunaHigh(), userMsg(secretPrompt)), meta("main", "m1")); !ok {
 		t.Fatal("main request was not routed")
 	}
@@ -164,5 +181,108 @@ func TestSubagentRouteLeavesMainStateAndSessionsAlone(t *testing.T) {
 	}
 	if got := h.engine.latest(); got == nil || got.id != "main" {
 		t.Fatalf("latest thread = %+v, want main", got)
+	}
+}
+
+func TestSubagentIntentRestartsHidden(t *testing.T) {
+	h := newHarness(t, autoRouteConfig())
+	h.asker.script(answer(tier(config.TierMicro, 0.99)))
+	if _, ok := h.decide(req(high, userMsg(secretPrompt)), subagentMeta("child", "main", "s1")); !ok {
+		t.Fatal("subagent request was not routed")
+	}
+	h.apply(Command{Op: OpPause, Session: "child"})
+	saved := h.engine.Intent()
+	if !saved.Threads["child"].Subagent {
+		t.Fatalf("saved subagent intent = %+v, want the subagent role", saved.Threads["child"])
+	}
+
+	restarted := newHarness(t, autoRouteConfig(), func(d *Deps) { d.Intent = saved })
+	for _, session := range restarted.engine.Sessions() {
+		if session.ThreadID == "child" {
+			t.Fatalf("restored subagent is a top-level session: %+v", session)
+		}
+	}
+}
+
+func TestSubagentThreadsDoNotEvictMainState(t *testing.T) {
+	h := newHarness(t, autoRouteConfig())
+	h.asker.script(answer(tier(config.TierMicro, 0.99)))
+	if _, ok := h.decide(req(high, userMsg(secretPrompt)), meta("main", "m1")); !ok {
+		t.Fatal("main request was not routed")
+	}
+	before := h.engine.SnapshotFor("main")
+
+	for i := 0; i < MaxThreads; i++ {
+		h.asker.script(answer(tier(config.TierMicro, 0.99)))
+		if _, ok := h.decide(req(high, userMsg(secretPrompt)), subagentMeta(fmt.Sprintf("child-%d", i), "main", "s1")); !ok {
+			t.Fatalf("subagent %d was not routed", i)
+		}
+	}
+
+	if h.engine.lookup("main") == nil {
+		t.Fatal("subagent load evicted the main thread")
+	}
+	after := h.engine.SnapshotFor("main")
+	before.Seq, after.Seq = 0, 0
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("subagent load changed the main snapshot:\nbefore=%+v\nafter=%+v", before, after)
+	}
+}
+
+func TestSubagentReadsItsParentsProjectMode(t *testing.T) {
+	h := newHarness(t, autoRouteConfig(), func(d *Deps) {
+		d.ProjectMode = func(thread string) (config.RoutingMode, error) {
+			if thread == "parent" {
+				return config.ModeCost, nil
+			}
+			return "", nil
+		}
+	})
+	h.asker.script(answer(tier(config.TierMicro, 0.99)))
+
+	if _, ok := h.decide(req(high, userMsg(secretPrompt)), subagentMeta("child", "parent", "s1")); !ok {
+		t.Fatal("subagent request was not routed")
+	}
+	if d := h.last(); d.RoutingMode != config.ModeCost || d.RoutingModeSource != SourceProject {
+		t.Fatalf("subagent mode = %s (%s), want the parent's project mode", d.RoutingMode, d.RoutingModeSource)
+	}
+}
+
+func TestSubagentClassificationUsesItsOwnClient(t *testing.T) {
+	mainAsk := &fakeAsker{}
+	subAsk := &fakeAsker{}
+	h := newHarness(t, autoRouteConfig(), func(d *Deps) {
+		d.Classifier = mainAsk
+		d.SubagentClassifier = subAsk
+	})
+	subAsk.script(answer(tier(config.TierMicro, 0.99)))
+
+	if _, ok := h.decide(req(high, userMsg(secretPrompt)), subagentMeta("child", "main", "s1")); !ok {
+		t.Fatal("subagent request was not routed")
+	}
+	if subAsk.Calls() != 1 || mainAsk.Calls() != 0 {
+		t.Fatalf("classifier calls: subagent=%d main=%d, want 1/0", subAsk.Calls(), mainAsk.Calls())
+	}
+
+	mainAsk.script(answer(tier(config.TierMedium, 0.99)))
+	if _, ok := h.decide(req(high, userMsg(secretPrompt)), meta("main", "m1")); !ok {
+		t.Fatal("main request was not routed")
+	}
+	if subAsk.Calls() != 1 || mainAsk.Calls() != 1 {
+		t.Fatalf("classifier calls: subagent=%d main=%d, want 1/1", subAsk.Calls(), mainAsk.Calls())
+	}
+}
+
+func TestSubagentEvictionReleasesSettingsWriterState(t *testing.T) {
+	h := newHarness(t, autoRouteConfig())
+	for i := 0; i < MaxThreads+1; i++ {
+		h.asker.script(answer(tier(config.TierMicro, 0.99)))
+		if _, ok := h.decide(req(high, userMsg(secretPrompt)), subagentMeta(fmt.Sprintf("child-%d", i), "parent", "s1")); !ok {
+			t.Fatalf("subagent %d was not routed", i)
+		}
+	}
+
+	if got := h.sink.Forgotten(); len(got) == 0 || got[0] != "child-0" {
+		t.Fatalf("settings-writer state was not released on eviction: %v", got)
 	}
 }

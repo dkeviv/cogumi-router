@@ -1,0 +1,1525 @@
+{
+  "$schema": "https://github.com/dkeviv/cogumi-fa/skills/fa-bug-fix/schema/risk-analysis.schema.json",
+  "schema_version": "2.0",
+  "analysis_id": "cogumi-router-routed-subagents-fa-2026-12-20",
+  "title": "Routed subagents and shared allowed-model ceiling failure-mode analysis",
+  "scope": {
+    "kind": "change",
+    "title": "Routed subagents and the shared Auto allowed-model ceiling (130ba3d..7449544)",
+    "summary": "Failure analysis of the Codex thread_spawn and Claude allowed-pair subagent routing change, following the shared allowedModels ceiling outward into Auto target selection, session/intent state, eviction, the desktop whole-home bridge, and the Claude step effort path.",
+    "files": [
+      "docs/superpowers/specs/2026-12-20-cogumi-router-requirements.md",
+      "docs/superpowers/specs/2026-12-20-routed-subagents-design.md",
+      "codex/internal/responses/meta.go",
+      "codex/internal/responses/responses.go",
+      "codex/internal/route/engine.go",
+      "codex/internal/route/sessions.go",
+      "codex/internal/route/snapshot.go",
+      "codex/internal/route/control.go",
+      "codex/internal/route/mode.go",
+      "codex/internal/route/choose.go",
+      "codex/internal/route/route.go",
+      "codex/internal/config/preferred.go",
+      "codex/internal/auto/auto.go",
+      "codex/internal/appserver/writer.go",
+      "codex/internal/brain/brain.go",
+      "codex/internal/brain/threads.go",
+      "codex/internal/route/subagent_test.go",
+      "claude/hooks/native-router.mjs",
+      "claude/lib/allowed-models.mjs",
+      "claude/lib/subagents.mjs",
+      "claude/test/hook-subagents.test.mjs",
+      "claude/docs/architecture.md",
+      "codex/docs/architecture.md",
+      "codex/internal/classifier/client.go",
+      "codex/internal/classifier/classifier.go",
+      "codex/internal/route/engine_test.go",
+      "codex/internal/route/auto_test.go",
+      "codex/internal/route/sessions_test.go",
+      "codex/internal/appserver/writer_test.go",
+      "codex/internal/proxy/forward.go",
+      "codex/internal/route/pass.go",
+      "claude/test/cogumi-allowed-models.test.mjs",
+      "claude/docs/configuration.md"
+    ],
+    "base_commit": "130ba3d6d341af635a649098aae131825b4fdb7e",
+    "head_commit": "7449544995569e7df65b1cfe0c7f8d343e669d06",
+    "structure": {
+      "modules": [
+        {
+          "path": "codex/internal/responses/meta.go",
+          "role": "Parses Codex request metadata and classifies turn, subagent, and pass-through requests."
+        },
+        {
+          "path": "codex/internal/route/engine.go",
+          "role": "Codex routing engine: per-thread state, Auto plan use, decision, thread lifecycle."
+        },
+        {
+          "path": "codex/internal/route/sessions.go",
+          "role": "Top-level Codex session listing and idle filtering."
+        },
+        {
+          "path": "codex/internal/route/snapshot.go",
+          "role": "Codex snapshot and latest-main selection."
+        },
+        {
+          "path": "codex/internal/route/control.go",
+          "role": "Codex user intent, persistence and restore, control commands."
+        },
+        {
+          "path": "codex/internal/config/preferred.go",
+          "role": "Built-in mode and activity routing preferences."
+        },
+        {
+          "path": "codex/internal/route/mode.go",
+          "role": "Target resolution for mode and activity preferences."
+        },
+        {
+          "path": "codex/internal/auto/auto.go",
+          "role": "Builds the active allowed-pair plan and checks whether a pair is allowed."
+        },
+        {
+          "path": "codex/internal/brain/brain.go",
+          "role": "Whole-home Codex brain; links request metadata to the engine and settings writer."
+        },
+        {
+          "path": "codex/internal/brain/threads.go",
+          "role": "Tracks main threads and their cwd for subscription; black-box source of project-mode cwd."
+        },
+        {
+          "path": "codex/internal/appserver/writer.go",
+          "role": "Queues and writes per-thread app-server settings and tracks echoes."
+        },
+        {
+          "path": "claude/hooks/native-router.mjs",
+          "role": "Claude hook orchestration: agent.spawn selection, turn.step effort, session lifecycle."
+        },
+        {
+          "path": "claude/lib/allowed-models.mjs",
+          "role": "Claude allowed-model validation, ladder selection and effort ceiling helpers."
+        },
+        {
+          "path": "claude/lib/subagents.mjs",
+          "role": "Claude subagent eligibility, type routing, pinned-model pass-through rules."
+        },
+        {
+          "path": "claude/docs/architecture.md",
+          "role": "Claude adapter operator architecture reference."
+        }
+      ],
+      "entry_points": [
+        "responses.ParseMeta and responses.Classify (Codex request headers)",
+        "route.Engine.Decide (Codex routing decision from edge link/proxy)",
+        "route.Engine.Apply(OpAllowedModels) (live allowed-list control)",
+        "route.Engine.Intent / restore (Codex restart intent round trip)",
+        "Claude native-router agent.spawn -> spawnAgent -> decideSpawn",
+        "Claude native-router turn.step -> stepMain -> stepAgent",
+        "Claude native-router session.start config reload and session.end cleanup"
+      ],
+      "call_paths": [
+        "Codex request metadata -> ParseMeta -> Classify -> proxy/link -> Engine.Decide -> begin -> prefetchProject/plan/classify -> decideFirst -> choose -> finish -> rewrite/publish -> settings writer.",
+        "Codex allowed list update -> Engine.Apply(OpAllowedModels) -> config validation/save -> swap cfg -> fence all threads -> snapshot.",
+        "Codex restart -> Intent -> route.Engine.restore -> thread records -> Sessions/SnapshotFor -> next Decide.",
+        "Codex thread creation -> Engine.thread/add -> global MaxThreads LRU eviction -> ledger/review cleanup -> Sessions shows only non-subagent records.",
+        "Claude agent.spawn -> spawnAgent -> passReason -> decideSpawn -> allowedSubagentPairs/chooseAllowedSubagentPair -> next(model) -> agentEfforts -> turn.step -> stepAgent -> allowedSubagentEffort -> next(effort).",
+        "Claude session.start -> reload router.config -> agent.spawn/turn.step use new config; session.end clears agent and agentEfforts maps."
+      ],
+      "interfaces": [
+        "responses.Meta: SubagentKind and ParentThreadID parsed from X-Codex-Turn-Metadata; Subagent from X-Openai-Subagent.",
+        "route.Engine.Decide(ctx, *responses.Request, responses.Meta) (responses.Rewrite, bool)",
+        "route.ThreadIntent JSON: Paused, Manual, Pin (and no subagent role yet).",
+        "Claude allowedSubagentPairs(config) -> {alias, model, effort, capability}[]",
+        "Claude chooseAllowedSubagentPair(pairs, advice) -> allowed pair or null",
+        "Claude allowedSubagentEffort(config, model, effort) -> string or null; null means leave untouched"
+      ],
+      "data_flows": [
+        "Request headers (host metadata, account hash, thread/turn ids) -> ParseMeta -> request meta -> Decide and Observe; raw account value stays upstream.",
+        "Request body + prompt-derived classifier input -> classification -> tier advice/activity -> route plan -> rewrite or original.",
+        "AllowedModels JSON -> validate and save -> engine cfg -> Auto plan and Claude capability map -> subagent pair ladder.",
+        "Per-agent chosen effort -> router.agentEfforts in memory -> turn.step; spawn model is fixed for the agent lifetime.",
+        "Thread intent (pause/manual/pin) -> SaveIntent -> restore; learned routing state and classifier diagnostics stay in memory."
+      ],
+      "trust_boundaries": [
+        "Local host request metadata is trusted for routing identity; malformed or ambiguous identity must fail closed to pass-through.",
+        "Prompt-derived text crosses from the adapter to the demand classifier service; no-active-pair and explicit pass-through paths must not call it.",
+        "AllowedModels is a user policy constraint; both main and subagent decisions must keep its model/effort ceiling.",
+        "Whole-home brain shares the Codex home and app-server; routing must work from request metadata without a daemon subscription, while settings display/writes require observation."
+      ]
+    },
+    "threat_model": {
+      "status": "not_present",
+      "file": null,
+      "references": []
+    }
+  },
+  "review": {
+    "reviewed_at": "2026-12-21T05:16:57Z",
+    "reviewer": "lead post-fix FA verification; independent fa-skeptic revised",
+    "skill_version": "0.2.0",
+    "reviewed_commit": "7449544995569e7df65b1cfe0c7f8d343e669d06",
+    "reviewed_blobs": {
+      "claude/docs/architecture.md": "ca8493d0b95889fa779ed40c6b3c49dd6a2b3e59",
+      "claude/docs/configuration.md": "3c67b3b411ca8a57533cdd4647806093f3bead78",
+      "claude/hooks/native-router.mjs": "1a9261dd9320bf516419271211ec4f5bb87a8fdf",
+      "claude/lib/allowed-models.mjs": "562b3fe809f745d2d339206fd8f438da50ebe886",
+      "claude/lib/subagents.mjs": "56158efc4670379ef0f2d162528cd2c3e38412ee",
+      "claude/test/cogumi-allowed-models.test.mjs": "d3a5fb5e419992480edff9040e200aedd1494b60",
+      "claude/test/hook-subagents.test.mjs": "3fde52f4d350096a53023ff4087d67bb8441aabb",
+      "codex/docs/architecture.md": "44041927565b75d026ed17393c003196a7b09943",
+      "codex/internal/appserver/writer.go": "70471afde980db607957930f74ee66e500a684de",
+      "codex/internal/appserver/writer_test.go": "ce9edf469baf045087710473c84badc58e87b19f",
+      "codex/internal/auto/auto.go": "242f66c476f163bde199c4f65a128c2428426d3e",
+      "codex/internal/brain/brain.go": "f244751287044e0359b4b89f6f7be43df78a1468",
+      "codex/internal/brain/threads.go": "10f78619d918e1b53e05aad62514f39ba10cbd14",
+      "codex/internal/classifier/classifier.go": "8a7b230d53626f531e2da4d80a542c647780de86",
+      "codex/internal/classifier/client.go": "6d8fbca6d3fbbaf56d04ca96613a81a549f99484",
+      "codex/internal/config/preferred.go": "d5fd797970721f425231e594005e65f9dbf8693b",
+      "codex/internal/config/project.go": "201eca2da68c0f4d92b619a8944881c419ed1214",
+      "codex/internal/proxy/forward.go": "332873608b798029abe3b65065dfdcdc7aa792ce",
+      "codex/internal/responses/meta.go": "018fdbab58eac992b1826caba1968390248683da",
+      "codex/internal/responses/responses.go": "2358d992a5deaadf66707e0b7d200bef785ee57e",
+      "codex/internal/route/auto_test.go": "df205d10af973032c67e47034d287ac373c1ced0",
+      "codex/internal/route/choose.go": "30cd3c53dd868f8efe485231849b40d2e93af219",
+      "codex/internal/route/control.go": "a3c6df02ae3df9f0c04d5764fee3c18b3933846a",
+      "codex/internal/route/engine.go": "28e810bbd2818743eec8d66d029fbb6f679e49aa",
+      "codex/internal/route/engine_test.go": "aa127a43b8423684669bd7b63dc0ea263b36530f",
+      "codex/internal/route/mode.go": "22fa0b7174e71d5fad57d49755bb5cf9db486e73",
+      "codex/internal/route/pass.go": "05d9ef00e6d419a4c41ddea157c4cf8bf7d285a8",
+      "codex/internal/route/route.go": "a69a5fa037c7b58ba280acc0d4a1d4f4e520948b",
+      "codex/internal/route/sessions.go": "503f25d3a6b952e92a7d0fc2cda4d63f141860a4",
+      "codex/internal/route/sessions_test.go": "105bc78a33622b29a10c15b69bb7a0574a9d7b24",
+      "codex/internal/route/snapshot.go": "3fee6e02f403a62eef5753265c9e1b78e15b42b8",
+      "codex/internal/route/subagent_test.go": "8189f6318ffe933a4acda75d871e86c717afd671",
+      "docs/superpowers/specs/2026-12-20-cogumi-router-requirements.md": "af2157f070d312f134b83c2039683e05d2381640",
+      "docs/superpowers/specs/2026-12-20-routed-subagents-design.md": "5fb2cf62d945811b1cad4749f098230c86afa2e0"
+    }
+  },
+  "risk_table": {
+    "id": "cogumi-software-ap-v1",
+    "version": "1.1.0"
+  },
+  "limitations": [
+    "No repository threat model exists; scope.threat_model records not_present rather than inventing one.",
+    "No production telemetry, incident database, or representative desktop event trace is present. Occurrence scores are derived from the cited code, current tests, and the measured 13-commit change history; confidence is noted per row.",
+    "Static review and repository harness tests only: no live Claude Code conversation, Codex model response, or GUI click-through was run in this pass. Host event ordering and actual app-server child/thread notifications remain external assumptions.",
+    "The audit followed the changed subagent paths outward into Auto target selection, thread eviction, intent restore, the Codex whole-home brain, and SettingsWriter. Unrelated routing modes, classifier transports, and UI rendering were not fully re-audited.",
+    "FM-001 is reachable from the pre-existing Auto path as well as the new subagent path; it is inside this change scope because R14/S8 require the same allowedModels ceiling for subagents.",
+    "The routed-subagent trigger relies on a live Codex host supplying the exact thread_spawn metadata; requirements §6 records that no live automatic subagent run has yet been observed. Host event ordering and app-server child notifications remain external assumptions.",
+    "Concurrent Claude agent.spawn/config reload interleavings and the lifecycle of agentEfforts after session end were not established by a live host trace; they are not asserted as findings here."
+  ],
+  "notes": "Post-fix FA pass: all eleven rows have closed actions; all code/test controls are direct regression tests and were run successfully. FM-001 is a pre-existing Auto defect surfaced by the shared subagent ceiling. Occurrence scores remain code-reachability proxies, not production measurements. An independent fa-skeptic pass ran before fixes; refresh record_review and strict validation after the final review.",
+  "rows": [
+    {
+      "id": "FM-001",
+      "title": "Auto built-in preference escapes the allowedModels ceiling",
+      "function": "Auto target selection must use only an active allowed pair; an unavailable built-in preference must fall back to the tier plan route.",
+      "failure_mode": "A built-in mode or activity preference survives planRoute and finish after failing auto.IsActivePair; the repair branch reassigns the same preferred route through st.routeIn.",
+      "effect": "A Codex main or subagent request is silently rewritten to an unlisted model or effort, for example sol/medium for quality medium or terra/xhigh for balanced code medium, while the shipped allowed list contains only the four default pairs. The same unfiltered target is used in snapshot route previews, so the panel can also show unlisted preferred routes.",
+      "cause": "effectiveConfig makes Routes equal the default ladder, so Config.Preferred applies, but Preferred does not consult allowedModels; finish replaces a rejected candidate with st.routeIn, which returns the same preferred route from st.plans.",
+      "trigger": "Auto with the shipped default allowedModels and mode quality, or an accepted classifier activity such as code/debug at the medium or high tier.",
+      "guide_words": [
+        "wrong_value",
+        "config_drift"
+      ],
+      "code_refs": [
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.finish",
+          "lines": "1068-1071",
+          "excerpt": "\tif cfg.RoutingEngine == config.RoutingEngineAuto && c.route.Model != \"\" && !auto.IsActivePair(cfg, st.cat, c.route) {\n\t\tc.route = st.cfg.RouteFor(c.tier, \"\")\n\t\tc.reason = ReasonUnavailable\n\t}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "step.routeIn",
+          "lines": "374-383",
+          "excerpt": "func (s *step) routeIn(mode config.RoutingMode, t config.Tier, a config.Activity) config.Route {\n\tif mode == \"\" {\n\t\tmode = config.ModeBalanced\n\t}\n\tif s.plans != nil {\n\t\treturn s.plans[routeKey{mode, t, a}].route\n\t}\n\treturn target(s.cfg, mode, t, a, s.sent(), levelsIn(s.cat))\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/config/preferred.go",
+          "symbol": "Config.Preferred",
+          "lines": "37-49",
+          "excerpt": "case ModeQuality:\n\t\tswitch t {\n\t\tcase TierLow:\n\t\t\tr = d[TierMedium]\n\t\tcase TierMedium:\n\t\t\tr = Route{Model: modelSol, Effort: EffortMedium}\n\t\t\tswitch a {\n\t\t\tcase ActivityCode, ActivityDebug, ActivityPlan, ActivityReview:\n\t\t\t\tr.Effort = EffortHigh\n\t\t\t}\n\t\tcase TierHigh:\n\t\t\tr.Effort = EffortXHigh\n\t\t}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/mode.go",
+          "symbol": "target",
+          "lines": "26-37",
+          "excerpt": "if r, ok := cfg.Preferred(mode, t, a); ok {\n\t\tr = resolve(r, sent)\n\t\tif mode == config.ModeQuality {\n\t\t\tbalanced := target(cfg, config.ModeBalanced, t, a, sent, levels)\n\t\t\tif o, ordered := compareRoutes(cfg, r, balanced); ordered && o < 0 {\n\t\t\t\treturn balanced\n\t\t\t}\n\t\t}\n\t\t// A missing price is not evidence that another model is cheaper.\n\t\tif mode != config.ModeCost || r.Model == base.Model || cheaperInput(cfg, r.Model, base.Model) {\n\t\t\treturn r\n\t\t}\n\t}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/snapshot.go",
+          "symbol": "Engine.snapshot",
+          "lines": "177",
+          "excerpt": "\t\ts.Routes[t] = activeAutoRoute(cfg, cat, t, target(cfg, previewMode, t, \"\", \"\", levelsIn(cat)))",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/snapshot.go",
+          "symbol": "Engine.snapshot",
+          "lines": "196",
+          "excerpt": "\t\t\t\tcell.Route = activeAutoRoute(cfg, cat, tier, target(cfg, previewMode, tier, activity, \"\", levelsIn(cat)))",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.planRoute",
+          "lines": "442-443",
+          "excerpt": "\tr = activeAutoRoute(st.cfg, st.cat, tier, r)\n\treturn routePlan{preferred: preferred, route: r, eligible: e.fits(st, r)}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "activeAutoRoute",
+          "lines": "450-458",
+          "excerpt": "func activeAutoRoute(cfg config.Config, cat catalog.Catalog, tier config.Tier, r config.Route) config.Route {\n\tif cfg.RoutingEngine != config.RoutingEngineAuto || r.Model == \"\" || auto.IsActivePair(cfg, cat, r) {\n\t\treturn r\n\t}\n\tif fallback := cfg.RouteFor(tier, \"\"); auto.IsActivePair(cfg, cat, fallback) {\n\t\treturn fallback\n\t}\n\treturn r\n}",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "silent_wrong",
+        "blast_radius": "user",
+        "description": "The request succeeds and is rewritten to a pair the user did not allow; the caller sees no error and the hard configured ceiling is bypassed."
+      },
+      "severity": 8,
+      "severity_evidence": {
+        "effect_class": "silent_wrong",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "The wrong model or effort is used for real work without an error. The user loses the configured cost and effort control; the effect is reversible by a later routing change but can cause extra spend and is not easy to detect from the response.",
+        "equivalent_visible_failure_severity": 7
+      },
+      "occurrence": 6,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "high",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "The built-in preference branch is active exactly when the effective route map equals the default ladder, which the shipped default allowedModels also produces. Mode quality or accepted code/debug activity then chooses an unlisted pair; the guard restores the same route from st.plans.",
+            "source": "codex/internal/config/preferred.go:18-49; codex/internal/route/engine.go:1036-1038",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "No existing Auto test supplies ModeQuality or an accepted ActivityCode; the Auto tests use only plain tier advice.",
+            "source": "codex/internal/route/auto_test.go",
+            "method": "measured"
+          }
+        ],
+        "rationale": "The default allow list is the shipped configuration and the code path is deterministic for quality/code inputs. The O score is a code-reachability proxy, not a measured production frequency; no telemetry is available.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "No existing test exercises a built-in preferred target in Auto after allowedModels. The current Auto tests only use plain tier advice; a silent rewrite would surface only in a later audit, cost report, or an unavailable/false route explanation."
+      },
+      "controls": [
+        {
+          "id": "CTRL-001",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/route/auto_test.go",
+            "symbol": "TestAutoBuiltInPreferenceStaysInsideAllowedPairs",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/route -run '^TestAutoBuiltInPreferenceStaysInsideAllowedPairs$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-001",
+          "description": "Make Auto target resolution use the active tier plan route whenever a built-in or generic preferred target is not an active allowed pair, including planRoute and snapshot route previews; keep the rejected preference for diagnosis.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": "Pre-existing at 130ba3d in the Auto target path and surfaced by the new subagent Auto rule; it is not a regression of the routed-subagent diff. The same target helper feeds previews."
+    },
+    {
+      "id": "FM-002",
+      "title": "Claude subagent spawn bypasses the Auto source-model gate",
+      "function": "Every automatic Claude subagent spawn must pass the same Auto source-model gate as main: a session on an unlisted selected model is never routed.",
+      "failure_mode": "spawnAgent checks subagentRouting, view phase, and manual mode but never applies allowedModelsSource to the selected session model; after /router on the view can be auto while that session model remains outside allowedModels.",
+      "effect": "A session on an unlisted selected model has its automatic subagent silently rewritten to a listed model and classified, even though its main step correctly passes through.",
+      "cause": "The spawn eligibility gate omits the source-model check that mainStep performs at line 5390.",
+      "trigger": "Auto with allowedModels, a session on a model outside the list started manual, the user runs /router on, then an automatic spawn from that session.",
+      "guide_words": [
+        "omission",
+        "wrong_value"
+      ],
+      "code_refs": [
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "spawnAgent",
+          "lines": "3943-3950",
+          "excerpt": "  if (!(await ensureInitialized($, router))) return next(e);\n  const cfg = router.config;\n  if (cfg.subagentRouting === 'off') return next(e);\n  const view = router.view ?? (await readView($, router));\n  if (view.phase === 'unavailable' || (await modeOf($, router, view.mode)) === 'manual') return next(e);\n  // The source-model gate is the same one mainStep applies: /router on does not\n  // make a session whose selected model is outside allowedModels routable.\n  if (cfg.routingEngine === 'auto' && !allowedModelsSource(cfg, await $.session.model())) return next(e);",
+          "commit": null
+        },
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "mainStep",
+          "lines": "5408-5409",
+          "excerpt": "  const sourceBlocked = cfg.routingEngine === 'auto' && !allowedModelsSource(cfg, nativeModel);\n  next.autoConfig = activeAutoConfig(cfg, sourceBlocked ? 'manual' : mode, view);",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "silent_wrong",
+        "blast_radius": "user",
+        "description": "The spawn succeeds and the child runs on a router-selected listed pair although the user-selected source model is outside the list; the main thread still protects that choice."
+      },
+      "severity": 8,
+      "severity_evidence": {
+        "effect_class": "silent_wrong",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "The automatic child is silently moved away from the explicit source model; cost and behavior differ from the user's selected model. The effect is reversible on later spawns and has no data loss.",
+        "equivalent_visible_failure_severity": 6
+      },
+      "occurrence": 4,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "The source-model gate exists in mainStep but the new spawn path has a separate eligibility sequence; state requires an unlisted session model plus /router on, which the existing test covers only for main.",
+            "source": "claude/hooks/native-router.mjs:3932-3939,5390-5418; claude/test/cogumi-allowed-models.test.mjs:240-262",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "No existing test combines /router on, an unlisted session model, and agent.spawn.",
+            "source": "claude/test/hook-subagents.test.mjs; claude/test/cogumi-allowed-models.test.mjs",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Requires a manual-mode session on an unlisted model followed by /router on; this is an existing supported transition, but not the common starting state. No production telemetry is available. The O score is derived from code reachability and change history, not a measured production frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "The existing source-gate test covers mainStep only. No spawn test asserts that an unlisted parent model passes through after /router on."
+      },
+      "controls": [
+        {
+          "id": "CTRL-002",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "claude/test/hook-subagents.test.mjs",
+            "symbol": "allowedModels source gate blocks a spawn after /router on leaves the session model unlisted",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "node --test --test-name-pattern='source gate blocks a spawn' test/hook-subagents.test.mjs",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-002",
+          "description": "Apply the Auto source-model gate (allowedModelsSource on the spawn's parent model) to Claude spawn eligibility before any classification.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": ""
+    },
+    {
+      "id": "FM-003",
+      "title": "Claude spawn classifier runs before the active allowed-pair check",
+      "function": "A Claude spawn with no active allowed pair must pass through unchanged without a classifier call or rewrite.",
+      "failure_mode": "decideSpawn issues the classifier request for a classify type before reading settings and filtering allowedSubagentPairs; a later no-pair return cannot undo the call.",
+      "effect": "With no active allowed pair, or unreadable settings, the spawn is left unchanged but its task description and prompt were sent to the classifier, adding latency and changing classifier health/counters. This violates the no-classifier pass-through promise.",
+      "cause": "The classify branch is resolved before settings are read and active allowed pairs are computed.",
+      "trigger": "Auto with a nonempty allowedModels list, a classify-type subagent, and availableModels or settings that leave no active allowed pair.",
+      "guide_words": [
+        "wrong_timing",
+        "omission"
+      ],
+      "code_refs": [
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "decideSpawn",
+          "lines": "3868-3899",
+          "excerpt": "if (alias === CLASSIFY) {\n    const entry = activeClassifier(cfg);\n    const credentials = await resolveCredentials(entry, (name) => settingOf($, router, name));\n    // The wait delays the subagent's start, so it is the classifier's deadline capped at SPAWN_DEADLINE_MS.\n    const timeoutMs = Math.min(entry.timeoutMs, SPAWN_DEADLINE_MS);\n    const result = await spawnClientOf(router, cfg.classifier).ask({",
+          "commit": null
+        },
+        {
+          "file": "claude/lib/allowed-models.mjs",
+          "symbol": "allowedSubagentPairs",
+          "lines": "154-166",
+          "excerpt": "export function allowedSubagentPairs(config, allowed = config?.allowedModels) {\n  if (!Array.isArray(allowed) || allowed.length === 0) return [];\n  const out = [];\n  for (const entry of allowed) {\n    const alias = aliasFor(config, entry.model);\n    const spec = alias === null ? null : config.models?.[alias];\n    if (spec) out.push({ alias, model: spec.id, effort: entry.effort, capability: entry.capability });\n  }\n  return out;\n}",
+          "commit": null
+        },
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "decideSpawn",
+          "lines": "3873-3881",
+          "excerpt": "  if (allowedMode) {\n    // An unavailable allowed pair is a pass-through before anything is sent to\n    // the classifier: its task text must not leave in a no-target state.\n    if (!settings) return { choice: 'core', model: null, failed };\n    allowedPairs = allowedSubagentPairs(cfg).filter((candidate) =>\n      isModelAllowed(candidate.model, settings.availableModels, e.parentModel),\n    );\n    if (allowedPairs.length === 0) return { choice: 'core', model: null, failed };\n  }",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "degraded",
+        "blast_radius": "user",
+        "description": "No route changes and the request still passes through, but an unnecessary classifier network call discloses the task text and adds delay; classifier failure/breaker state can also change."
+      },
+      "severity": 7,
+      "severity_evidence": {
+        "effect_class": "security_breach",
+        "users_affected": "subset",
+        "reversible": "no",
+        "rationale": "With no active allowed pair the request still passes through, but the task description and prompt were sent to a network classifier despite the explicit no-classification guarantee. That is a limited prompt-data exposure plus avoidable latency/failure-state change; the sent data cannot be recalled.",
+        "equivalent_visible_failure_severity": null
+      },
+      "occurrence": 5,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "The classify branch precedes the settings read and pair filter in one function; the no-active-pair path is reached by normal availableModels filtering.",
+            "source": "claude/hooks/native-router.mjs:3868-3899",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "The only no-active-pair test uses the default Explore type, which never enters the classify branch.",
+            "source": "claude/test/hook-subagents.test.mjs:535-543",
+            "method": "measured"
+          }
+        ],
+        "rationale": "An active allowed pair can disappear through a normal availableModels setting; spontaneous unreadable settings is rarer. No production metrics are available. The O score is derived from code reachability and change history, not a measured production frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "The existing no-active-pair test asserts only the returned input and never counts classifier HTTP calls, so it cannot observe this branch."
+      },
+      "controls": [
+        {
+          "id": "CTRL-003",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "claude/test/hook-subagents.test.mjs",
+            "symbol": "allowedModels classify spawn skips the classifier when availableModels leaves no allowed pair",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "node --test --test-name-pattern='classify spawn skips the classifier' test/hook-subagents.test.mjs",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-003",
+          "description": "Resolve active allowed pairs from settings before choosing to classify a Claude spawn; return pass-through without a classifier call when no pair is active or settings are unreadable.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": ""
+    },
+    {
+      "id": "FM-004",
+      "title": "Restored subagent intent is exposed as a top-level Codex session",
+      "function": "A Codex subagent thread must remain hidden from the sessions list across intent persistence and restore.",
+      "failure_mode": "thread.subagent is not persisted in ThreadIntent, so restore creates an intent-bearing child without the flag; sessions filters that flag.",
+      "effect": "After restart, a paused, manual, or pinned child with no lastActive is listed as a top-level session and can be controlled as main.",
+      "cause": "ThreadIntent has only Paused, Manual, and Pin; restore never sets subagent, which is set only when the next request reaches begin.",
+      "trigger": "A valid thread_spawn child acquires its own pause/manual/pin, intent is saved, and the brain restarts before that child sends another request.",
+      "guide_words": [
+        "omission",
+        "state_divergence"
+      ],
+      "code_refs": [
+        {
+          "file": "codex/internal/route/control.go",
+          "symbol": "ThreadIntent",
+          "lines": "27-34",
+          "excerpt": "type ThreadIntent struct {\n\tPaused bool         `json:\"paused,omitempty\"`\n\tManual bool         `json:\"manual,omitempty\"`\n\tPin    *config.Tier `json:\"pin,omitempty\"`\n\t// Subagent keeps a restored child out of the top-level session list before\n\t// its next request can re-identify it.\n\tSubagent bool `json:\"subagent,omitempty\"`\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/control.go",
+          "symbol": "Engine.restore",
+          "lines": "74-80",
+          "excerpt": "\tfor id, ti := range in.Threads {\n\t\tif id == \"\" {\n\t\t\tcontinue\n\t\t}\n\t\tth := e.add(id)\n\t\tth.paused, th.manual = ti.Paused, ti.Manual\n\t\tth.subagent = ti.Subagent",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/sessions.go",
+          "symbol": "Engine.sessions",
+          "lines": "103-107",
+          "excerpt": "for _, th := range e.all() {\n\t\tif th.subagent {\n\t\t\tcontinue\n\t\t}\n\t\tintent := th.paused || th.manual || th.pin != nil",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "degraded",
+        "blast_radius": "user",
+        "description": "The hidden child remains functional, but the sessions list and user controls treat it as a top-level session until its next request re-marks it."
+      },
+      "severity": 6,
+      "severity_evidence": {
+        "effect_class": "degraded_function",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "A child session is shown as a main session and may receive user controls, violating the visibility contract. Routing itself still uses the target thread; the exposure clears when the next subagent request arrives.",
+        "equivalent_visible_failure_severity": null
+      },
+      "occurrence": 3,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "Three pieces are required: an intent on the child, persistence, and restore before its next request. R14 explicitly gives the child pause/manual/pin state, so the state exists in supported operations.",
+            "source": "codex/internal/route/control.go:26-31,42-81; codex/internal/route/sessions.go:103-107",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "The existing restored-intent session test covers only ordinary main threads.",
+            "source": "codex/internal/route/sessions_test.go:570-590",
+            "method": "measured"
+          }
+        ],
+        "rationale": "The complete trigger is uncommon (restart while a child carries intent), though its prerequisite states are supported. No production telemetry is available. The O score is derived from code reachability and change history, not a measured production frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "No test creates a subagent with intent, restores the intent, and checks Sessions; the current subagent isolation test checks only the in-process path."
+      },
+      "controls": [
+        {
+          "id": "CTRL-004",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/route/subagent_test.go",
+            "symbol": "TestSubagentIntentRestartsHidden",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/route -run '^TestSubagentIntentRestartsHidden$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-004",
+          "description": "Persist the subagent role in ThreadIntent and restore it into thread.subagent so restored child intent cannot appear as a top-level session.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": ""
+    },
+    {
+      "id": "FM-005",
+      "title": "Hidden subagent threads can evict main-thread routing state",
+      "function": "Creating or using a hidden subagent thread must not change the main thread's tier, votes, context measurement, cache ledger, reply count, or cost tally.",
+      "failure_mode": "Every child thread is pushed into the same MaxThreads LRU as main, and add evicts any no-intent back thread without consulting subagent. More than 256 child keys can remove the main thread record.",
+      "effect": "The main thread loses tier, votes, context, cache ledger, reply/cost tally, recent decisions and retries, then restarts as a fresh thread on its next request.",
+      "cause": "Subagent threads are counted in the global LRU cap and the eviction predicate has no role protection or subagent-first eviction.",
+      "trigger": "One main thread remains old enough at the LRU back while more than MaxThreads distinct automatic child threads are created.",
+      "guide_words": [
+        "resource_exhaustion",
+        "state_divergence"
+      ],
+      "code_refs": [
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.addKind",
+          "lines": "1368-1376",
+          "excerpt": "\tfor pass := 0; pass < 2 && e.lru.Len() > MaxThreads; pass++ {\n\t\tfor el := e.lru.Back(); el != nil && e.lru.Len() > MaxThreads; {\n\t\t\tprev := el.Prev()\n\t\t\tif old := el.Value.(*thread); old != th && !old.hasIntent() &&\n\t\t\t\t(pass == 0 && old.subagent || pass == 1 && !th.subagent && !old.subagent) {\n\t\t\t\te.lru.Remove(el)\n\t\t\t\tdelete(e.threads, old.id)\n\t\t\t\te.ledger.Forget(old.id)\n\t\t\t\te.forgetWrites(old.id)",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "thread.hasIntent",
+          "lines": "1396",
+          "excerpt": "func (th *thread) hasIntent() bool { return th.paused || th.manual || th.pin != nil }",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/route.go",
+          "symbol": "MaxThreads",
+          "lines": "332",
+          "excerpt": "\tMaxThreads = 256",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "silent_wrong",
+        "blast_radius": "user",
+        "description": "No error is returned; routing continues from a blank thread record and the next decisions may differ from the learned main state."
+      },
+      "severity": 8,
+      "severity_evidence": {
+        "effect_class": "silent_wrong",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "A hidden child can silently reset the user's main routing state after a large fan-out, causing wrong route/cost decisions until the state is relearned. The process continues and later replies can rebuild it, but the lost state is not restored.",
+        "equivalent_visible_failure_severity": 7
+      },
+      "occurrence": 3,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "Subagent routing creates many new LRU keys; the cap is 256, eviction needs only an idle main record and no intent. Automatic agent fan-out is a normal feature of the host, though a >256-child session is needed.",
+            "source": "codex/internal/route/route.go:322; codex/internal/route/engine.go:1322-1338",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "Existing tests bound main threads only and never create subagent threads near the cap.",
+            "source": "codex/internal/route/engine_test.go:1313-1334",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Requires enough distinct child threads to cross 256; long-lived or heavily delegating sessions make it a reachable code path. The O score is a code-reachability proxy, not a production frequency; no telemetry is available.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "No test mixes subagent load with main state or checks the LRU after subagent threads. A reset would be visible only in a later routing diagnostic or by replaying the session."
+      },
+      "controls": [
+        {
+          "id": "CTRL-005",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/route/subagent_test.go",
+            "symbol": "TestSubagentThreadsDoNotEvictMainState",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/route -run '^TestSubagentThreadsDoNotEvictMainState$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-005",
+          "description": "Make Codex LRU eviction prefer idle subagent threads and never evict a main thread to admit a subagent.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": ""
+    },
+    {
+      "id": "FM-006",
+      "title": "Router-selected Claude effort can be lost when a reload removes its model",
+      "function": "A Claude agent spawned through the allowed ladder must keep its chosen allowed effort even if a reload removes that model from allowedModels.",
+      "failure_mode": "stepAgent asks allowedSubagentEffort with the current config; when a reload removes the model, the helper returns null because no allowed levels remain, so the saved chosen effort is ignored and the host's raw effort goes out.",
+      "effect": "A router-spawned agent can send an effort above its former ceiling after a config edit while staying on a model the current list no longer permits, instead of preserving its chosen allowed effort.",
+      "cause": "The step-time helper has no distinction between an explicit-model exemption and a router-selected agent whose model disappeared from the list.",
+      "trigger": "An agent was spawned through a nonempty allowedModels ladder; a session.start config reload then drops its model from the list while Auto stays on.",
+      "guide_words": [
+        "stale",
+        "config_drift"
+      ],
+      "code_refs": [
+        {
+          "file": "claude/lib/allowed-models.mjs",
+          "symbol": "allowedSubagentEffort",
+          "lines": "206-212",
+          "excerpt": "export function allowedSubagentEffort(config, model, effort) {\n  const list = config?.allowedModels;\n  if (!Array.isArray(list) || list.length === 0) return null;\n  const allowed = ALLOWED_MODEL_EFFORTS.filter((level) => allowedModelsEffort(config, model, level));\n  if (allowed.length === 0) return null;\n  if (allowed.includes(effort)) return effort;\n  return allowed.at(-1);\n}",
+          "commit": null
+        },
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "stepAgent",
+          "lines": "4037-4042",
+          "excerpt": "      const chosen = router.agentEfforts.get(e.agentId);\n      effort = allowedSubagentEffort(router.config, e.model, chosen ?? e.effort);\n      // A model the ladder chose keeps its chosen effort after a reload drops\n      // that model from the list. Do not let the host's raw effort replace it;\n      // an explicit unlisted model has no saved entry and is left untouched.\n      if (effort == null && chosen != null) effort = chosen;",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "degraded",
+        "blast_radius": "user",
+        "description": "The step still succeeds; the router-chosen effort may be replaced by the host effort if the list no longer has a pair for that model. Policy wording is ambiguous, and whether the host carries the old high effort is not established here."
+      },
+      "severity": 5,
+      "severity_evidence": {
+        "effect_class": "degraded_function",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "A router-spawned agent can lose the effort chosen by the ladder after a reload removes its model. The requirements call a model outside the list an explicit choice left untouched, while the design calls only explicitly chosen models exempt; this policy ambiguity bounds the rating. The effect is a silently higher raw effort if the host sends one, reversible on a later reload or new agent.",
+        "equivalent_visible_failure_severity": null
+      },
+      "occurrence": 2,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "Requires a config reload while an agent is between steps and a new list that drops its model but keeps Auto active. Both are supported operations; the existing revalidation test only narrows the same model's effort list.",
+            "source": "claude/hooks/native-router.mjs:4020-4025; claude/test/hook-subagents.test.mjs:575-597",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "No test reloads to a list that removes the router-selected model.",
+            "source": "claude/test/hook-subagents.test.mjs:575-597",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Supported config edit during an agent lifetime, but the policy reading is unclear and host effort persistence is not established. O is a reachability estimate, not measured frequency. The O score is derived from code reachability and change history, not a measured production frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "The existing reload test keeps opus in the list and only removes one effort, so it never reaches the empty-allowed-levels return. No assertion checks the router-spawned model removal case."
+      },
+      "controls": [
+        {
+          "id": "CTRL-006",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "claude/test/hook-subagents.test.mjs",
+            "symbol": "allowedModels keeps the ladder-chosen effort when a reload removes the selected model",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "node --test --test-name-pattern='keeps the ladder-chosen effort' test/hook-subagents.test.mjs",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-006",
+          "description": "Preserve the saved ladder-chosen effort when the current allowed list has no pair for a Claude agent that was previously routed by the ladder.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": "Borderline requirement reading: requirements:888-893 exempts an explicit model outside allowedModels; the design says only explicitly chosen models are exempt and the ladder-spawned agent should stay constrained. Treat this as a low-confidence correctness risk, not a final policy decision."
+    },
+    {
+      "id": "FM-007",
+      "title": "Subagent classifier latency changes the main thread snapshot median",
+      "function": "Routing a subagent must not change the main thread's snapshot state; classifier diagnostics shown with a main snapshot should not depend on child work.",
+      "failure_mode": "noteLatency appends every successful advice to the engine-wide e.latencies slice, and snapshot computes ClassifierMedian from that slice, so a real subagent classification changes the next main snapshot.",
+      "effect": "The main snapshot's classifier latency diagnostic becomes a different value after subagent work even though main did nothing; the existing isolation test misses it because its fake advice has zero latency.",
+      "cause": "Latency samples are global and have no thread role, while noteLatency is called for subagent decisions too.",
+      "trigger": "A successful subagent classification with nonzero real latency, followed by SnapshotFor of the main thread.",
+      "guide_words": [
+        "state_divergence",
+        "wrong_value"
+      ],
+      "code_refs": [
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.noteLatency",
+          "lines": "1221-1224",
+          "excerpt": "func (e *Engine) noteLatency(a *classifier.Advice) {\n\tif a != nil && a.Latency > 0 {\n\t\te.latencies = appendCapped(e.latencies, a.Latency, latenciesKept)\n\t}\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/snapshot.go",
+          "symbol": "Engine.snapshot",
+          "lines": "156-164",
+          "excerpt": "s := Snapshot{\n\t\tSeq:              e.seq,\n\t\tAt:               now,\n\t\tMode:             ModeOn,\n\t\tBaseline:         cfg.RouteFor(cfg.Baseline, \"\"),\n\t\tFooterSynced:     true,\n\t\tClassifierLabel:  cfg.Classifiers[cfg.Classifier].Label,\n\t\tClassifierModel:  cfg.Classifiers[cfg.Classifier].Model,\n\t\tClassifierMedian: median(e.latencies),\n\t\tStats:            newTally().Stats,\n\t}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.decideFirst",
+          "lines": "885-888",
+          "excerpt": "\tth := st.th\n\tif !th.subagent {\n\t\te.noteLatency(advice)\n\t}",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "degraded",
+        "blast_radius": "user",
+        "description": "The main view shows a slightly wrong classifier latency diagnostic after child work; routing decisions and cost are unaffected."
+      },
+      "severity": 3,
+      "severity_evidence": {
+        "effect_class": "degraded_function",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "The visible diagnostic is wrong but does not choose a route or lose work. A person may misread classifier performance for a moment; the next real sample changes it.",
+        "equivalent_visible_failure_severity": null
+      },
+      "occurrence": 7,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "high",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "Every real Advice has a measured Latency, noteLatency has no subagent check, and the median is included in every snapshot. Any successful real child classification changes the number.",
+            "source": "codex/internal/route/engine.go:1221-1224; codex/internal/route/snapshot.go:156-164; codex/internal/classifier/client.go:85-96",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "The isolation test uses tier() helpers with zero Latency, so it cannot see the leak.",
+            "source": "codex/internal/route/subagent_test.go:141-168; codex/internal/route/engine_test.go:77-90",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Any live subagent decision with nonzero classifier latency reaches the shared median. The O score is a code-reachability proxy, not measured production frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "The subagent isolation assertion uses zero-latency fake advice and compares before/after only for that case. No test injects a nonzero latency."
+      },
+      "controls": [
+        {
+          "id": "CTRL-007",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/route/subagent_test.go",
+            "symbol": "TestSubagentRouteLeavesMainStateAndSessionsAlone",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/route -run '^TestSubagentRouteLeavesMainStateAndSessionsAlone$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-007",
+          "description": "Exclude subagent classifier latency samples from the main-visible ClassifierMedian.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": "Diagnostic-only divergence in the median. The shared classifier health/slot leak is a separate row (FM-011); route tallies and decisions stay per-thread."
+    },
+    {
+      "id": "FM-008",
+      "title": "Desktop Codex subagents ignore project routing mode because their cwd is unknown",
+      "function": "A Codex subagent should resolve its own project routing mode from its cwd on the whole-home brain path, as the design requires.",
+      "failure_mode": "Brain records cwd only for main threads; prefetchProject calls threads.cwd(child), gets empty, ProjectMode returns no mode, and the project's cost/quality setting never applies to the child.",
+      "effect": "On the desktop/whole-home path, a subagent in a project with .codex/router.json runs in the config/session fallback mode instead of the project mode chosen for its work; the same session launched with the CLI wrapper gets the project mode.",
+      "cause": "The main-only thread tracker is reused as the cwd source for subagent project-mode lookup.",
+      "trigger": "Whole-home brain path, project with .codex/router.json setting a routing mode, and an automatic thread_spawn subagent.",
+      "guide_words": [
+        "omission",
+        "config_drift"
+      ],
+      "code_refs": [
+        {
+          "file": "codex/internal/brain/brain.go",
+          "symbol": "threadEvent",
+          "lines": "449-455",
+          "excerpt": "\tswitch ev.Method {\n\tcase appserver.MethodThreadStarted:\n\t\tif ev.Thread.Main() && b.threads.add(ev.ThreadID, ev.Thread.Cwd) {\n\t\t\tb.log.Info(\"thread-started\", \"thread\", ev.ThreadID)\n\t\t\tb.poke()\n\t\t}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/brain/threads.go",
+          "symbol": "threads.cwd",
+          "lines": "48-57",
+          "excerpt": "func (t *threads) cwd(id string) string {\n\tt.mu.Lock()\n\tdefer t.mu.Unlock()\n\tif th, ok := t.m[id]; ok {\n\t\treturn th.cwd\n\t}\n\treturn \"\"\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/config/project.go",
+          "symbol": "ProjectMode",
+          "lines": "24-28",
+          "excerpt": "\tif cwd == \"\" {\n\t\treturn \"\", \"\", nil\n\t}\n\troot := repoRoot(cwd)",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.prefetchProject",
+          "lines": "782-788",
+          "excerpt": "\tif err == nil && mode == \"\" && (th.subagent || responses.Classify(m) == responses.KindSubagentStep) && m.ParentThreadID != \"\" {\n\t\t// The whole-home brain knows the main parent's cwd but does not follow\n\t\t// child threads. A child inherits the repository context of its work,\n\t\t// not its parent's routing state, so use that cwd for the project file.\n\t\tmode, err = e.projectMode(m.ParentThreadID)\n\t}\n\treturn projectRead{mode: mode, err: err, done: true}",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "silent_wrong",
+        "blast_radius": "user",
+        "description": "The child request succeeds and is rewritten; the project-level routing mode is silently ignored for it, so cost/quality behavior is wrong while the allow-list ceiling still holds."
+      },
+      "severity": 8,
+      "severity_evidence": {
+        "effect_class": "silent_wrong",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "The child routes in a fallback mode instead of the project-chosen mode, with no error and no indication to the user. This changes cost/quality behavior silently; the allow-list still bounds targets and a later session can correct it.",
+        "equivalent_visible_failure_severity": 7
+      },
+      "occurrence": 4,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "The launcher supplies cwd for all threads, but the brain only stores cwd for Main() threads; all child project-mode lookups therefore see empty cwd. Requires the whole-home path plus a project routing file.",
+            "source": "codex/internal/brain/brain.go:143-148,449-455; codex/internal/config/project.go:24-28",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "No brain test combines a project routing mode with a subagent.",
+            "source": "codex/internal/brain/brain_test.go",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Requires the whole-home path plus a project routing file; both are supported. The O score is a code-reachability proxy, not measured frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "Project-mode tests use main threads only, and the subagent tests do not set a project cwd or mode. No control asserts the child's mode source."
+      },
+      "controls": [
+        {
+          "id": "CTRL-008",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/route/subagent_test.go",
+            "symbol": "TestSubagentReadsItsParentsProjectMode",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/route -run '^TestSubagentReadsItsParentsProjectMode$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-008",
+          "description": "When a Codex subagent's own cwd is unavailable for project mode lookup, use the parent thread cwd without subscribing the child as a main thread.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": ""
+    },
+    {
+      "id": "FM-009",
+      "title": "Hidden Codex subagent IDs accumulate in SettingsWriter state",
+      "function": "Per-thread settings-writer state should be released when a hidden subagent thread is evicted or closed.",
+      "failure_mode": "OnDecision enqueues a child id, SettingsWriter maps gain entries, and Brain.forget only removes tracked main threads. Engine LRU eviction forgets the ledger but not the writer; children are never idle-swept.",
+      "effect": "A long-lived brain accumulates per-thread writer maps and echo slices for every subagent id and write, growing memory with child count; no route correctness impact.",
+      "cause": "Cleanup is keyed to the brain main-thread tracker, while child decisions still enqueue settings writes.",
+      "trigger": "A long-lived whole-home brain routes many automatic subagent threads with settings writes.",
+      "guide_words": [
+        "resource_exhaustion",
+        "omission"
+      ],
+      "code_refs": [
+        {
+          "file": "codex/internal/appserver/writer.go",
+          "symbol": "SettingsWriter",
+          "lines": "22-42",
+          "excerpt": "type SettingsWriter struct {\n\tlog    *slog.Logger\n\twake   chan struct{}\n\tresume bool\n\n\tmu      sync.Mutex\n\tqueue   map[string]config.Route\n\torder   []string\n\tcurrent map[string]config.Route\n\twanted  map[string]config.Route // the last route enqueued, for Resync\n\tresumed map[string]bool",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/brain/brain.go",
+          "symbol": "Brain.forget",
+          "lines": "555-559",
+          "excerpt": "func (b *Brain) forget(id string) bool {\n\tsub := b.threads.remove(id)\n\tb.w.Forget(id)\n\treturn sub",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.addKind",
+          "lines": "1371-1376",
+          "excerpt": "\t\t\tif old := el.Value.(*thread); old != th && !old.hasIntent() &&\n\t\t\t\t(pass == 0 && old.subagent || pass == 1 && !th.subagent && !old.subagent) {\n\t\t\t\te.lru.Remove(el)\n\t\t\t\tdelete(e.threads, old.id)\n\t\t\t\te.ledger.Forget(old.id)\n\t\t\t\te.forgetWrites(old.id)",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.forgetWrites",
+          "lines": "1387-1393",
+          "excerpt": "// forgetWrites lets a settings-writing sink release state for an evicted\n// thread. Optional: older sinks keep their own retention policy.\nfunc (e *Engine) forgetWrites(thread string) {\n\tif f, ok := e.sink.(SettingsForgetter); ok {\n\t\te.emit(func() { f.ForgetWrites(thread) })\n\t}\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/route.go",
+          "symbol": "SettingsForgetter",
+          "lines": "283-288",
+          "excerpt": "// SettingsForgetter is optionally implemented by a Sink that retains\n// per-thread settings state. ForgetWrites drops it when the engine evicts that\n// thread; it runs under the engine lock and must not block or call the engine.\ntype SettingsForgetter interface {\n\tForgetWrites(thread string)\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/brain/brain.go",
+          "symbol": "Brain.ForgetWrites",
+          "lines": "270-272",
+          "excerpt": "// ForgetWrites releases the settings writer's per-thread state after the\n// routing engine evicts that thread.\nfunc (b *Brain) ForgetWrites(thread string) { b.w.Forget(thread) }",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "degraded",
+        "blast_radius": "service",
+        "description": "The leak stays inside one brain process and degrades memory availability after many child threads; requests can continue until resource pressure."
+      },
+      "severity": 3,
+      "severity_evidence": {
+        "effect_class": "degraded_function",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "Only memory use grows; no routing outcome changes until extreme resource pressure. It is reversible by restarting the brain and requires many child ids to matter.",
+        "equivalent_visible_failure_severity": null
+      },
+      "occurrence": 5,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 of them change the routing, metadata, or Claude adapter paths, including five review-fix commits.",
+            "source": "git log --oneline 130ba3d..7449544 -- codex/internal/route codex/internal/responses claude/hooks/native-router.mjs claude/lib/allowed-models.mjs",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "Every child decision reaches OnDecision/Enqueue, but child ids never enter b.threads, so Brain.forget and the idle sweeper never see them. Engine eviction only forgets the ledger.",
+            "source": "codex/internal/brain/brain.go:263-267,449-465,555-559; codex/internal/appserver/writer.go:63-69,232-239",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "No test exercises SettingsWriter growth across many hidden thread ids.",
+            "source": "codex/internal/appserver/writer_test.go",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Requires a long-lived brain and many child threads/writes. The writer already had per-main-thread state, but hidden ids add keys that no existing sweep can release. The O score is derived from code reachability and change history, not a measured production frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "No existing test or metric watches SettingsWriter map sizes; growth is observed only by memory pressure or profiling after the fact."
+      },
+      "controls": [
+        {
+          "id": "CTRL-009",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/route/subagent_test.go",
+            "symbol": "TestSubagentEvictionReleasesSettingsWriterState",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/route -run '^TestSubagentEvictionReleasesSettingsWriterState$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-009",
+          "description": "Release SettingsWriter per-thread state when the engine evicts or closes the corresponding thread.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": ""
+    },
+    {
+      "id": "FM-010",
+      "title": "Claude architecture docs still claim subagent steps pass unchanged",
+      "function": "The Claude architecture reference must describe the allowedModels path that changes subagent effort at turn.step.",
+      "failure_mode": "The event table says a subagent step passes unchanged and the Subagents section says its steps pass unchanged, while L14 now rewrites allowed-model effort in stepAgent.",
+      "effect": "Operators reading the architecture reference may conclude subagent effort is never enforced and misdiagnose a route line or configure around a nonexistent behavior.",
+      "cause": "The routed-subagent docs change updated the configuration reference but not the architecture reference.",
+      "trigger": "A reader consults the Claude architecture reference for subagent hook behavior after this change.",
+      "guide_words": [
+        "config_drift",
+        "wrong_value"
+      ],
+      "code_refs": [
+        {
+          "file": "claude/docs/architecture.md",
+          "symbol": "turn.step",
+          "lines": "67-68",
+          "excerpt": "| `turn.step` | Routes a main step. For a subagent it keeps the fixed model and, with `allowedModels` in Auto, enforces the allowed effort |\n| `agent.spawn` | Chooses one model for a [subagent](#subagents) |",
+          "commit": null
+        },
+        {
+          "file": "claude/docs/architecture.md",
+          "symbol": "Subagents",
+          "lines": "405",
+          "excerpt": "A subagent gets one model, in `agent.spawn`, before its cache exists. That model never changes between steps, because a switch between steps writes its context into a cold cache. With `allowedModels` in Auto, `turn.step` only applies the allowed effort for that model.",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "degraded",
+        "blast_radius": "user",
+        "description": "The documentation gives a false invariant and can send an operator to the wrong diagnosis or configuration; runtime behavior is unchanged."
+      },
+      "severity": 3,
+      "severity_evidence": {
+        "effect_class": "degraded_function",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "The software runs correctly; the user-facing architecture contract is stale and misleads configuration or debugging. The correction is local and reversible.",
+        "equivalent_visible_failure_severity": null
+      },
+      "occurrence": 8,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "high",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "The same routed-subagent change updated claude/docs/configuration.md and both READMEs but did not touch claude/docs/architecture.md.",
+            "source": "git diff --name-only 130ba3d..7449544",
+            "method": "measured"
+          },
+          {
+            "type": "other",
+            "value": "The two exact stale sentences are present at the cited lines; no test or generated doc check compares this operator reference to stepAgent behavior.",
+            "source": "claude/docs/architecture.md:65-68,405",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Every reader of the architecture guide encounters the stale statement; the document is directly in the changed feature area. The O score is derived from code reachability and change history, not a measured production frequency.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 8,
+      "detection_evidence": {
+        "rationale": "Documentation is reviewed manually; no test checks the architecture table against the stepAgent behavior. It was already missed once in this change."
+      },
+      "controls": [],
+      "actions": [
+        {
+          "id": "ACT-010",
+          "description": "Correct the Claude architecture event table and Subagents section to state the allowedModels effort-only rewrite and fixed model.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": ""
+    },
+    {
+      "id": "FM-011",
+      "title": "Codex subagent classifier traffic shares the main classifier slot and failure breaker",
+      "function": "Codex subagent classification must not change the main thread's classifier availability, health, or turn routing outcome.",
+      "failure_mode": "Every subagent first step (and its later review) uses the single Engine.ask classifier client. Its one in-flight slot serializes subagent calls with main/review calls, and three subagent failures set the shared PausedUntil for 60 seconds; a main turn can then receive a paused/queue error and stay on its original model.",
+      "effect": "Main Auto routing silently falls back to the original model during subagent fan-out or after child classifier failures, and the main snapshot Classifier health reflects child failures. The Claude spawn path already uses a per-spawn classifier client with its own breaker and no in-flight slot.",
+      "cause": "One classifier Asker is shared across all threads; subagent routing adds calls to that client without a role-specific client, breaker, or concurrency policy.",
+      "trigger": "Concurrent automatic Codex subagents and a main turn (slot contention), or three classifier failures on subagent calls followed by a main auto turn.",
+      "guide_words": [
+        "resource_exhaustion",
+        "state_divergence",
+        "dependency_failure"
+      ],
+      "code_refs": [
+        {
+          "file": "codex/internal/classifier/client.go",
+          "symbol": "Client",
+          "lines": "18-38",
+          "excerpt": "// Client asks one classifier endpoint. It allows one request at a time: a\n// call waits, under its context, while another is in flight, and a request\n// abandoned at the deadline holds the slot until it settles, so a late answer\n// never overlaps the next turn's.",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/classifier/client.go",
+          "symbol": "Client.record",
+          "lines": "121-137",
+          "excerpt": "case err == nil:\n\t\tc.health.Failures = 0\n\t\tc.health.PausedUntil = time.Time{}\n\t\tc.health.Latency = latency\n\t\tc.health.LastError = \"\"\n\tcase errors.Is(err, ErrCancelled):\n\tdefault:\n\t\tc.health.Failures = min(c.health.Failures+1, FailuresToPause)\n\t\tc.health.LastError = c.reason(err)\n\t\tif c.health.Failures >= FailuresToPause {\n\t\t\tc.health.PausedUntil = c.now().Add(PauseDuration)\n\t\t}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.classify",
+          "lines": "856-860",
+          "excerpt": "func (e *Engine) classify(ctx context.Context, st *step) (advice *classifier.Advice, err error) {\n\task := e.askerFor(st.th)\n\tif ask == nil {\n\t\treturn nil, errNoClassifier\n\t}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.decideFirst",
+          "lines": "863-880",
+          "excerpt": "th.turnOff = true\n\t\td := e.base(st)\n\t\td.Tier, d.Route, d.Reason = th.tier, st.original, policy.ReasonError",
+          "commit": null
+        },
+        {
+          "file": "claude/hooks/native-router.mjs",
+          "symbol": "spawnClientOf",
+          "lines": "3854-3860",
+          "excerpt": "// The spawn path's classifier client: a breaker of its own, so spawn failures never pause main-turn routing, and no\n// in-flight slot, so a parent that spawns several agents at once gets an answer for each.\nfunction spawnClientOf(router, id) {\n  const key = `spawn:${id}`;\n  if (!router.clients.has(key)) router.clients.set(key, new ClassifierClient({ now: Date.now, exclusive: false }));\n  return router.clients.get(key);\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/snapshot.go",
+          "symbol": "Engine.withHealth",
+          "lines": "105-111",
+          "excerpt": "func (e *Engine) withHealth(s Snapshot) Snapshot {\n\ts.Classifier, s.ClassifierOff = e.health(), e.ask == nil\n\tif s.ClassifierOff {\n\t\ts.ClassifierOffReason = e.askOff\n\t}\n\ts.Worth = worth(s)\n\treturn s\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/engine.go",
+          "symbol": "Engine.askerFor",
+          "lines": "1528-1535",
+          "excerpt": "// askerFor isolates automatic subagent classification from the main client's\n// single slot and failure breaker when the host supplies a second client.\nfunc (e *Engine) askerFor(th *thread) classifier.Asker {\n\tif th != nil && th.subagent && e.subAsk != nil {\n\t\treturn e.subAsk\n\t}\n\treturn e.ask\n}",
+          "commit": null
+        },
+        {
+          "file": "codex/internal/route/route.go",
+          "symbol": "Deps.SubagentClassifier",
+          "lines": "308-310",
+          "excerpt": "\t// SubagentClassifier is the optional independent client/breaker for\n\t// automatic thread_spawn subagent classification. Nil shares Classifier.\n\tSubagentClassifier classifier.Asker",
+          "commit": null
+        }
+      ],
+      "failure_path": {
+        "disposition": "degraded",
+        "blast_radius": "user",
+        "description": "The main turn still succeeds, but Auto classification is delayed, temporarily paused after child failures, or errors and the request stays on its original model with no visible failure."
+      },
+      "severity": 6,
+      "severity_evidence": {
+        "effect_class": "degraded_function",
+        "users_affected": "subset",
+        "reversible": "yes",
+        "rationale": "Main Auto routing can silently fail open to the original model during subagent fan-out or after child classifier failures. No data is lost and later turns recover, but the user loses routing quality/cost behavior and may see misleading classifier health.",
+        "equivalent_visible_failure_severity": null
+      },
+      "occurrence": 5,
+      "occurrence_evidence": {
+        "status": "derived",
+        "confidence": "medium",
+        "signals": [
+          {
+            "type": "change_frequency",
+            "value": "13 commits in 130ba3d..7449544; 9 touch routing/metadata/adapter paths, including review fixes around shared classifier and subagent eligibility.",
+            "source": "git log --oneline 130ba3d..7449544",
+            "method": "measured"
+          },
+          {
+            "type": "complexity",
+            "value": "One shared Client has a single in-flight slot and one health breaker across all threads; subagent routing now sends more work into that client. A main turn waits or receives ErrPaused after three failures.",
+            "source": "codex/internal/classifier/client.go:18-38,55-97,121-137; codex/internal/route/engine.go:829-852",
+            "method": "derived"
+          },
+          {
+            "type": "other",
+            "value": "Claude already has a separate spawn classifier client with its own breaker and no exclusive slot, so the asymmetry is visible in the same change.",
+            "source": "claude/hooks/native-router.mjs:3854-3860",
+            "method": "measured"
+          },
+          {
+            "type": "other",
+            "value": "No existing Codex subagent test advances the classifier client breaker or runs concurrent main/subagent classifications.",
+            "source": "codex/internal/route/subagent_test.go",
+            "method": "measured"
+          }
+        ],
+        "rationale": "Subagent fan-out and classifier failures are ordinary host inputs. The O score is a code-reachability proxy, not measured production frequency; no telemetry is available.",
+        "human_confirmed": false,
+        "confirmed_by": null
+      },
+      "detection": 2,
+      "detection_evidence": {
+        "rationale": "The subagent tests use a fake asker with no slot or breaker; main and subagent classification isolation is not asserted. Shared health/slot effects would only appear in live degradation or a dedicated concurrency test."
+      },
+      "controls": [
+        {
+          "id": "CTRL-011",
+          "role": "detection",
+          "type": "test",
+          "description": "Regression test asserts the fixed path and fails if the failure mode returns.",
+          "ref": {
+            "file": "codex/internal/route/subagent_test.go",
+            "symbol": "TestSubagentClassificationUsesItsOwnClient",
+            "lines": null,
+            "excerpt": null
+          },
+          "evidence": {
+            "status": "verified",
+            "method": "test_run",
+            "run": "go test ./internal/route -run '^TestSubagentClassificationUsesItsOwnClient$' -count=1",
+            "result": "PASS",
+            "recorded_at": "2026-12-21T05:14:36Z"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "ACT-011",
+          "description": "Give Codex subagent classification its own classifier client and breaker so subagent calls cannot consume or pause main classifier availability.",
+          "owner": "lead",
+          "status": "closed",
+          "target_date": "2026-12-21"
+        }
+      ],
+      "risk_acceptance": null,
+      "threat_refs": [],
+      "notes": "Distinct from FM-007: this is shared capacity/breaker state, not the median diagnostic."
+    }
+  ]
+}

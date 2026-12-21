@@ -102,6 +102,7 @@ type recordingSink struct {
 	snaps     []Snapshot
 	snapshots int
 	discards  []string
+	forgotten []string
 	echoes    []config.Route // routes DiscardWrites reports as already sent
 	restores  []config.Route
 	engine    *Engine
@@ -134,6 +135,18 @@ func (s *recordingSink) RestoreWrite(thread string, r config.Route) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.restores = append(s.restores, r)
+}
+
+func (s *recordingSink) ForgetWrites(thread string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forgotten = append(s.forgotten, thread)
+}
+
+func (s *recordingSink) Forgotten() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.forgotten...)
 }
 
 func (s *recordingSink) Restores() []config.Route {

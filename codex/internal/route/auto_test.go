@@ -220,3 +220,34 @@ func TestAutoLeavesIncumbentWhoseEffortBecomesUnsupported(t *testing.T) {
 
 	wantRoute(t, rw, ok, config.Route{Model: "gpt-6.1-terra", Effort: config.EffortHigh})
 }
+
+func TestAutoBuiltInPreferenceStaysInsideAllowedPairs(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mode   config.RoutingMode
+		advice classifier.Advice
+	}{
+		{"quality medium", config.ModeQuality, tier(config.TierMedium, 0.99)},
+		{"balanced code activity", "", withActivity(tier(config.TierMedium, 0.99), config.ActivityCode, 0.99)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := autoRouteConfig()
+			cfg.Mode = tc.mode
+			h := newHarness(t, cfg)
+			h.asker.script(answer(tc.advice))
+
+			if got := h.engine.Snapshot().Routes[config.TierMedium]; got != terraMedium() {
+				t.Fatalf("home preview = %+v, want only the active allowed plan route %+v", got, terraMedium())
+			}
+			rw, ok := h.decide(req(autoLunaHigh(), userMsg(secretPrompt)), meta("th", "t1"))
+
+			wantRoute(t, rw, ok, terraMedium())
+			if d := h.last(); d.Reason != ReasonUnavailable || d.Preferred == nil {
+				t.Fatalf("decision = %+v, want the unavailable preference recorded", d)
+			}
+			if got := h.engine.SnapshotFor("th").Routes[config.TierMedium]; got != terraMedium() {
+				t.Fatalf("medium preview = %+v, want only the active allowed plan route %+v", got, terraMedium())
+			}
+		})
+	}
+}

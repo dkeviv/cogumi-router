@@ -64,7 +64,7 @@ sequenceDiagram
 | `session.start` | Loads the settings, then reads `$.store` records from a timer so the start does not wait |
 | `prompt.submit` | Remembers the prompt's origin. The prompt passes unchanged |
 | `turn.start` | Fixes the turn's config and routing mode, and drops the cached account holds |
-| `turn.step` | Routes a main step. A subagent step passes unchanged |
+| `turn.step` | Routes a main step. For a subagent it keeps the fixed model and, with `allowedModels` in Auto, enforces the allowed effort |
 | `agent.spawn` | Chooses one model for a [subagent](#subagents) |
 | `turn.complete` | Ends reviews, places the route line, writes the records, and can run a failed turn again |
 | `classic.StopFailure` | Classifies an API error and holds a model or an account |
@@ -402,7 +402,7 @@ A compaction or rewind keeps the model holds.
 
 ## Subagents
 
-A subagent gets one model, in `agent.spawn`, before its cache exists. Its steps pass unchanged, because a switch between steps writes its context into a cold cache.
+A subagent gets one model, in `agent.spawn`, before its cache exists. That model never changes between steps, because a switch between steps writes its context into a cold cache. With `allowedModels` in Auto, `turn.step` only applies the allowed effort for that model.
 
 ```mermaid
 flowchart LR

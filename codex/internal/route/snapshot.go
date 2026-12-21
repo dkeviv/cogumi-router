@@ -174,7 +174,7 @@ func (e *Engine) snapshot(th *thread, now time.Time) Snapshot {
 		previewMode = config.ModeBalanced
 	}
 	for _, t := range config.Tiers {
-		s.Routes[t] = target(cfg, previewMode, t, "", "", levelsIn(cat))
+		s.Routes[t] = activeAutoRoute(cfg, cat, t, target(cfg, previewMode, t, "", "", levelsIn(cat)))
 	}
 	var routeStep *step
 	if th != nil && th.native.Model != "" {
@@ -193,7 +193,7 @@ func (e *Engine) snapshot(th *thread, now time.Time) Snapshot {
 		for _, tier := range config.Tiers {
 			cell := RouteCell{Tier: tier, Activity: activity, Source: routeSource(cfg, previewMode, tier, activity)}
 			if routeStep == nil {
-				cell.Route = target(cfg, previewMode, tier, activity, "", levelsIn(cat))
+				cell.Route = activeAutoRoute(cfg, cat, tier, target(cfg, previewMode, tier, activity, "", levelsIn(cat)))
 			} else {
 				plan := e.planRoute(routeStep, previewMode, tier, activity)
 				cell.Route, cell.Eligible = plan.route, plan.eligible

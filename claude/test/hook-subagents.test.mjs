@@ -542,6 +542,48 @@ test('allowedModels passes a spawn through when availableModels leaves no allowe
   assert.equal((await h.spawn(input)).sent, input);
 });
 
+test('allowedModels classify spawn skips the classifier when availableModels leaves no allowed pair', async () => {
+  const h = await startedAllowed(
+    { allowedModels: [{ model: 'haiku', effort: 'medium', capability: 0 }] },
+    'claude-haiku-5-5',
+  );
+  h.settings({ availableModels: ['claude-opus-5-5'] });
+  const bodies = answering(h, HARD);
+
+  const input = spawnInput({ subagentType: 'general-purpose', parentModel: 'claude-haiku-5-5' });
+  const { sent } = await h.spawn(input);
+
+  assert.deepEqual(sent, input);
+  assert.equal(bodies.length, 0);
+});
+
+test('allowedModels source gate blocks a spawn after /router on leaves the session model unlisted', async () => {
+  const h = harness(JEV_KEY);
+  h.files.set(
+    CONFIG,
+    JSON.stringify({
+      routingEngine: 'auto',
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'sonnet', effort: 'high', capability: 2 },
+      ],
+      subagentRouting: 'on',
+    }),
+  );
+  h.model('claude-opus-5-5');
+  await h.event('session.start', { cwd: '/fixture' });
+  assert.equal(h.view().mode, 'manual');
+  await h.event('command.run', { command: 'router', args: 'on' });
+  assert.equal(h.view().mode, 'auto');
+  const bodies = answering(h, HARD);
+
+  const input = spawnInput({ subagentType: 'general-purpose' });
+  const { sent } = await h.spawn(input);
+
+  assert.deepEqual(sent, input);
+  assert.equal(bodies.length, 0, 'an unlisted source must not invoke the spawn classifier');
+});
+
 test('allowedModels does not change a subagent step in Table mode', async () => {
   const h = harness(JEV_KEY);
   h.files.set(
@@ -595,4 +637,34 @@ test('allowedModels revalidates a saved subagent effort after the config is relo
   await h.event('session.start', { cwd: '/fixture' });
   await drain(h.step({ ...step, agentId: 'a1', model: 'claude-opus-5-5', effort: 'max' }));
   assert.equal(h.requests.at(-1).effort, 'medium');
+});
+
+test('allowedModels keeps the ladder-chosen effort when a reload removes the selected model', async () => {
+  const h = await startedAllowed(
+    {
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'opus', effort: 'high', capability: 1 },
+      ],
+      subagentRouting: 'on',
+    },
+    'claude-haiku-5-5',
+  );
+  answering(h, HARD);
+  const { sent } = await h.spawn(spawnInput({ subagentType: 'general-purpose' }));
+  assert.equal(sent.model, 'claude-opus-5-5');
+
+  h.files.set(
+    CONFIG,
+    JSON.stringify({
+      routingEngine: 'auto',
+      allowedModels: [{ model: 'haiku', effort: 'medium', capability: 0 }],
+      subagentRouting: 'on',
+    }),
+  );
+  await h.event('session.start', { cwd: '/fixture' });
+  assert.equal(h.view().mode, 'auto');
+  await drain(h.step({ ...step, agentId: 'a1', model: 'claude-opus-5-5', effort: 'max' }));
+
+  assert.equal(h.requests.at(-1).effort, 'high');
 });

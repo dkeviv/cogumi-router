@@ -28,6 +28,9 @@ type ThreadIntent struct {
 	Paused bool         `json:"paused,omitempty"`
 	Manual bool         `json:"manual,omitempty"`
 	Pin    *config.Tier `json:"pin,omitempty"`
+	// Subagent keeps a restored child out of the top-level session list before
+	// its next request can re-identify it.
+	Subagent bool `json:"subagent,omitempty"`
 }
 
 // Intent exports the engine's current intent.
@@ -46,7 +49,7 @@ func (e *Engine) intent() Intent {
 		if !th.hasIntent() {
 			continue
 		}
-		ti := ThreadIntent{Paused: th.paused, Manual: th.manual}
+		ti := ThreadIntent{Paused: th.paused, Manual: th.manual, Subagent: th.subagent}
 		if th.pin != nil {
 			p := *th.pin
 			ti.Pin = &p
@@ -74,6 +77,7 @@ func (e *Engine) restore(in Intent, lost bool) {
 		}
 		th := e.add(id)
 		th.paused, th.manual = ti.Paused, ti.Manual
+		th.subagent = ti.Subagent
 		if ti.Pin != nil && e.validTier(*ti.Pin) {
 			t := *ti.Pin
 			th.pin = &t
