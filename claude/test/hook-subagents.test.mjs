@@ -541,3 +541,22 @@ test('allowedModels passes a spawn through when availableModels leaves no allowe
   const input = spawnInput();
   assert.equal((await h.spawn(input)).sent, input);
 });
+
+test('allowedModels does not change a subagent step in Table mode', async () => {
+  const h = harness(JEV_KEY);
+  h.files.set(
+    CONFIG,
+    JSON.stringify({
+      routingEngine: 'table',
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'haiku', effort: 'high', capability: 1 },
+      ],
+      subagentRouting: 'on',
+    }),
+  );
+  h.model('claude-haiku-5-5');
+  await h.event('session.start', { cwd: '/fixture' });
+  await drain(h.step({ ...step, agentId: 'table-step', model: 'claude-haiku-5-5', effort: 'max' }));
+  assert.equal(h.requests.at(-1).effort, 'max');
+});

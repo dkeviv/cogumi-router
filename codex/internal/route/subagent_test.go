@@ -66,6 +66,9 @@ func TestSubagentWithoutActiveAllowedPairPasses(t *testing.T) {
 	if h.asker.Calls() != 0 {
 		t.Fatalf("classifier calls = %d, want 0 without an active allowed pair", h.asker.Calls())
 	}
+	if th := h.engine.lookup("child"); th == nil || th.native != autoLunaHigh() {
+		t.Fatalf("subagent native baseline = %+v, want the untouched request %+v", th, autoLunaHigh())
+	}
 }
 
 func TestSubagentStepIsNotRoutedInTableMode(t *testing.T) {

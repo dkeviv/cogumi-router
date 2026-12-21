@@ -585,22 +585,13 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 	// restarted mid-turn sees that turn's later steps first; they still
 	// carry the settings the turn started with, not the seeded ones.
 	seen, newTurn := th.codexTurn != "", th.codexTurn != m.TurnID
+	fresh := th.native.Model == ""
 	th.codexTurn = m.TurnID
 	picked := false
 	switch {
 	case th.native.Model == "":
 		th.native, th.lastWritten, th.footer = original, original, original
 		th.tier, th.activity = cellForModel(cfg, original)
-		if th.subagent {
-			// A subagent is new work, not a continuation of its parent's
-			// route. Start from the active Auto baseline (the smallest
-			// active allowed pair), whatever stronger allowed model the
-			// parent happened to hand down.
-			if r, ok := cfg.Routes[config.TierMicro]; ok && r.Model != "" {
-				th.native, th.lastWritten, th.footer = r, r, r
-				th.tier, th.activity = config.TierMicro, ""
-			}
-		}
 		if e.holdUnseeded && inConversation(req.Input) {
 			th.held = true
 			e.log.Info("route held unseeded", "thread", th.id, "tier", th.tier, "model", original.Model, "effort", original.Effort)
@@ -623,6 +614,15 @@ func (e *Engine) begin(th *thread, req *responses.Request, m responses.Meta, pro
 		th.goalAnchor = ""
 		th.awaiting = nil
 		return nil, nil, nil, picked
+	}
+	if fresh && th.subagent {
+		// A subagent is new work, not a continuation of its parent's route.
+		// Start from the active Auto baseline (the smallest active allowed
+		// pair), whatever stronger allowed model the parent handed down.
+		if r, ok := cfg.Routes[config.TierMicro]; ok && r.Model != "" {
+			th.native, th.lastWritten, th.footer = r, r, r
+			th.tier, th.activity = config.TierMicro, ""
+		}
 	}
 	if th.held && th.pin == nil {
 		th.goalAnchor = ""
