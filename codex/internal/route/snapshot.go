@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/alexei-led/codex-router/internal/catalog"
 	"github.com/alexei-led/codex-router/internal/classifier"
 	"github.com/alexei-led/codex-router/internal/config"
 	"github.com/alexei-led/codex-router/internal/cost"
@@ -166,6 +167,8 @@ func (e *Engine) snapshot(th *thread, now time.Time) Snapshot {
 	s.RoutingMode, s.RoutingModeSource = e.routingMode(th)
 	s.Policy = cfg.Effective(s.RoutingMode)
 	s.Routes = map[config.Tier]config.Route{}
+	s.AllowedModels = slices.Clone(e.cfg.AllowedModels)
+	s.ModelOptions = modelOptions(cat)
 	previewMode := s.RoutingMode
 	if th != nil && th.pin != nil {
 		previewMode = config.ModeBalanced
@@ -271,6 +274,31 @@ func (e *Engine) snapshot(th *thread, now time.Time) Snapshot {
 	slices.Sort(s.Blocked)
 	slices.Sort(s.CompatibilityUnknown)
 	return s
+}
+
+// modelOptions lists the active catalog models, in slug order, with the
+// efforts they accept in the configured effort order.
+func modelOptions(cat catalog.Catalog) []ModelOption {
+	slugs := slices.Sorted(maps.Keys(cat.Models))
+	options := make([]ModelOption, 0, len(slugs))
+	for _, slug := range slugs {
+		if !cat.Active(slug) {
+			continue
+		}
+		levels := cat.Models[slug].ReasoningLevels
+		efforts := make([]config.Effort, 0, len(config.Efforts))
+		if len(levels) == 0 {
+			efforts = slices.Clone(config.Efforts)
+		} else {
+			for _, effort := range config.Efforts {
+				if cat.SupportsEffort(slug, effort) {
+					efforts = append(efforts, effort)
+				}
+			}
+		}
+		options = append(options, ModelOption{Model: slug, Efforts: efforts})
+	}
+	return options
 }
 
 func routeSource(cfg config.Config, mode config.RoutingMode, tier config.Tier, activity config.Activity) string {

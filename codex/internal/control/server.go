@@ -18,6 +18,7 @@ import (
 var commandOps = map[route.Op]bool{
 	route.OpPin: true, route.OpUnpin: true, route.OpPause: true,
 	route.OpResume: true, route.OpMode: true,
+	route.OpAllowedModels: true,
 }
 
 // Server is the control socket. After a client's hello it pushes the

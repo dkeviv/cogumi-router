@@ -217,6 +217,22 @@ func (e *Engine) apply(c Command) ([]Decision, Snapshot, error) {
 		if c.Mode == ModeDefault {
 			th.mode = ""
 		}
+	case OpAllowedModels:
+		next := e.cfg
+		next.AllowedModels = slices.Clone(c.AllowedModels)
+		if err := next.Validate(); err != nil {
+			return nil, Snapshot{}, fmt.Errorf("allowedModels: %w", err)
+		}
+		if e.saveAllowed == nil {
+			return nil, Snapshot{}, errors.New("allowedModels: this engine has no config file to save")
+		}
+		if err := e.saveAllowed(slices.Clone(next.AllowedModels)); err != nil {
+			return nil, Snapshot{}, fmt.Errorf("allowedModels: %w", err)
+		}
+		e.cfg = next
+		for _, th := range e.all() {
+			e.fence(th)
+		}
 	case OpSnapshot:
 	default:
 		return nil, Snapshot{}, fmt.Errorf("unknown op %q", c.Op)

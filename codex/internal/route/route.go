@@ -24,12 +24,13 @@ const (
 type Op string
 
 const (
-	OpPin      Op = "pin"
-	OpUnpin    Op = "unpin"
-	OpPause    Op = "pause"
-	OpResume   Op = "resume"
-	OpMode     Op = "mode"
-	OpSnapshot Op = "snapshot"
+	OpPin           Op = "pin"
+	OpUnpin         Op = "unpin"
+	OpPause         Op = "pause"
+	OpResume        Op = "resume"
+	OpMode          Op = "mode"
+	OpAllowedModels Op = "allowed-models"
+	OpSnapshot      Op = "snapshot"
 )
 
 // ModeDefault as Command.Mode clears a session's routing mode override.
@@ -65,6 +66,8 @@ type Command struct {
 	ID      string             `json:"id,omitempty"`
 	Tier    config.Tier        `json:"tier,omitempty"`
 	Mode    config.RoutingMode `json:"mode,omitempty"`
+	// AllowedModels is the full replacement list for OpAllowedModels.
+	AllowedModels []config.AllowedModel `json:"allowedModels,omitempty"`
 }
 
 // home reports whether c acts on the whole home.
@@ -225,6 +228,16 @@ type Snapshot struct {
 	RoutingModeSource ModeSource         `json:"RoutingModeSource,omitempty"`
 	// ProjectError says why the thread's project file was ignored.
 	ProjectError string `json:"ProjectError,omitempty"`
+	// AllowedModels is the configured Auto allow list. ModelOptions lists
+	// the active catalog models and their supported efforts for its editor.
+	AllowedModels []config.AllowedModel `json:"AllowedModels,omitempty"`
+	ModelOptions  []ModelOption         `json:"ModelOptions,omitempty"`
+}
+
+// ModelOption is one active catalog model and the efforts it accepts.
+type ModelOption struct {
+	Model   string          `json:"Model"`
+	Efforts []config.Effort `json:"Efforts"`
 }
 
 // RouteCell is one effective route in the mode's activity-by-tier preview.
