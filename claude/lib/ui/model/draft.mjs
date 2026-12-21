@@ -23,6 +23,7 @@ export function routeDraftOf(config, view) {
     baselineTier: config.baselineTier,
     activities: config.activities,
     activityRouting: config.activityRouting,
+    allowedModels: config.allowedModels,
   });
   return { ...structuredClone(base), base };
 }
@@ -39,10 +40,15 @@ export const POLICY_ROWS = [
 ];
 
 // What Routes and Policy changed and have not saved: tiers, baseline, activity cells and mode against the saved config,
-// policy values against the values the draft started from. `cells` lists [activity, tier] pairs.
+// policy values against the values the draft started from. `cells` lists [activity, tier] pairs. `models` says the
+// allowedModels list differs from the saved one.
 export function routingChanges(config, view) {
   const raw = routeDraftOf(config, view);
-  const draft = { ...effectiveRoutes(raw, config), ...effectiveActivities(raw, config) };
+  const draft = {
+    ...effectiveRoutes(raw, config),
+    ...effectiveActivities(raw, config),
+    allowedModels: raw.allowedModels,
+  };
   const saved = tuningOf(config);
   const base = view.tuningBase ?? saved;
   const tuning = { ...saved, ...view.tuning };
@@ -57,6 +63,7 @@ export function routingChanges(config, view) {
   const policy = POLICY_ROWS.map(([key]) => key).filter(
     (key) => Object.hasOwn(view.tuning ?? {}, key) && view.tuning[key] !== base[key],
   );
-  const count = tiers.length + Number(baseline) + cells.length + Number(mode) + policy.length;
-  return { draft, saved, tuning, tiers, baseline, cells, mode, policy, count };
+  const models = JSON.stringify(raw.allowedModels) !== JSON.stringify(config.allowedModels);
+  const count = tiers.length + Number(baseline) + cells.length + Number(mode) + policy.length + Number(models);
+  return { draft, saved, tuning, tiers, baseline, cells, mode, policy, models, count };
 }

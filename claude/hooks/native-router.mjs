@@ -237,6 +237,7 @@ import {
   typeRoute,
 } from '../lib/subagents.mjs';
 import { argumentHint, routerSuggestions } from '../lib/subcommands.mjs';
+import { setAllowedCapability, setAllowedMax } from '../lib/ui/model/allowed.mjs';
 import { POLICY_ROWS, routeDraftOf } from '../lib/ui/model/draft.mjs';
 import { keyHelpOf } from '../lib/ui/model/frame.mjs';
 import { isGraphical } from '../lib/ui/tokens.mjs';
@@ -4333,6 +4334,29 @@ function paneActions($, router, view) {
         routeDraft: { ...routeDraftOf(router.config, router.view ?? view), activityRouting: mode },
         notice: null,
       }),
+    allowedMax: (alias, effort) =>
+      updateView($, router, {
+        routeDraft: {
+          ...routeDraftOf(router.config, router.view ?? view),
+          allowedModels: setAllowedMax(
+            router.config,
+            routeDraftOf(router.config, router.view ?? view).allowedModels,
+            alias,
+            effort,
+          ),
+        },
+        notice: null,
+      }),
+    allowedCapability: (alias, effort, value) => {
+      const draft = routeDraftOf(router.config, router.view ?? view);
+      return updateView($, router, {
+        routeDraft: {
+          ...draft,
+          allowedModels: setAllowedCapability(router.config, draft.allowedModels, alias, effort, value),
+        },
+        notice: null,
+      });
+    },
     activityModel: (activity, tier, alias) => editCell(activity, tier, 'model', alias),
     activityEffort: (activity, tier, effort) => editCell(activity, tier, 'effort', effort),
     // Restore puts the built-in default back; Use tier model drops the cell, a built-in one saved as the tier's route.

@@ -3,6 +3,7 @@
 
 import { DEADLINE_CHOICES_MS, defaultsFor, ROUTING_MODES, TIERS, tuningOf } from '../../config.mjs';
 import { classifierLabel, percent, routingModeOf, routingModeText } from '../../display.mjs';
+import { allowedMax, allowedModelRows, CAPABILITY_VALUES } from './allowed.mjs';
 import { POLICY_ROWS, routingChanges } from './draft.mjs';
 import { sentence, tierLabel } from './format.mjs';
 import { ROUTE_MARKS } from './routes.mjs';
@@ -54,7 +55,59 @@ const sayWords = (words) => ({ terminal: words, graphical: sentence(words) });
 // "default 5 turns" beside a changed value in the terminal, "Default 5 turns" on a card.
 const defaultOf = (value) => ({ terminal: `default ${value}`, graphical: `Default ${value}` });
 // The Policy form's cards on a graphical surface, in order. Switching up holds no control, only its derived line.
-const POLICY_GROUPS = ['Routing mode', 'Switching down', 'Switching up', 'Activities', 'Credits'];
+const POLICY_GROUPS = ['Routing mode', 'Switching down', 'Switching up', 'Activities', 'Credits', 'Allowed models'];
+
+function allowedPolicyFields(config, allowedModels, actions) {
+  return allowedModelRows(config, allowedModels).flatMap((row) => {
+    const spec = config.models[row.name];
+    const maxField = {
+      key: `allowed-max-${row.name}`,
+      group: 'Allowed models',
+      label: `${row.name} max effort`,
+      control: {
+        key: `allowed-max-${row.name}`,
+        value: row.max ?? '',
+        text: row.max ?? 'not allowed',
+        options: [
+          { value: '', label: { terminal: 'not allowed', graphical: 'Not allowed' } },
+          ...spec.efforts.map((effort) => ({
+            value: effort,
+            label: { terminal: `up to ${effort}`, graphical: `Up to ${effort}` },
+          })),
+        ],
+        pick: (value) => actions.allowedMax(row.name, value === '' ? null : value),
+      },
+      changed: allowedMax(config, config.allowedModels, row.name) !== row.max,
+      hint: {
+        terminal: 'hard ceiling: lower supported efforts are allowed',
+        graphical: 'Hard ceiling: lower supported efforts are allowed',
+      },
+    };
+    const capabilities = row.efforts.map((entry) => ({
+      key: `allowed-cap-${row.name}-${entry.effort}`,
+      group: 'Allowed models',
+      label: `${row.name} ${entry.effort}`,
+      control: {
+        key: `allowed-cap-${row.name}-${entry.effort}`,
+        value: entry.capability === null ? '' : String(entry.capability),
+        text: entry.capability === null ? 'not rated' : String(entry.capability),
+        options: [
+          { value: '', label: { terminal: 'not rated', graphical: 'Not rated' } },
+          ...CAPABILITY_VALUES.map((value) => ({
+            value: String(value),
+            label: { terminal: String(value), graphical: String(value) },
+          })),
+        ],
+        pick: (value) => {
+          if (value !== '') actions.allowedCapability(row.name, entry.effort, Number(value));
+        },
+      },
+      changed: false,
+      hint: { terminal: 'capability rating for this effort', graphical: 'Capability rating for this effort' },
+    }));
+    return [maxField, ...capabilities];
+  });
+}
 // Each tuning value's card and help line on a graphical surface; the label is POLICY_ROWS'.
 export const POLICY_FORM = {
   downgradeVotes: { group: 'Switching down', help: 'Agreeing turns before a cheaper model runs' },
@@ -173,7 +226,8 @@ export function policyOf({ config, view, actions }) {
     hint: sayWords('when the session’s model is no tier’s model'),
   };
   const up = `needs ${classifierLabel(config)} support of ${percent(upgradeBase)}, up to ${percent(upgradeBase + upgradeSlope)} as the switch costs more`;
-  const fields = [mode, baseline, ...Object.values(tune)];
+  const allowedFields = allowedPolicyFields(config, draft.allowedModels, actions);
+  const fields = [mode, baseline, ...Object.values(tune), ...allowedFields];
   return {
     unsaved: ROUTE_MARKS.edited,
     mode,
@@ -185,7 +239,14 @@ export function policyOf({ config, view, actions }) {
     groups: POLICY_GROUPS.map((title) => ({
       title,
       fields: fields.filter((field) => field.group === title),
-      notes: title === 'Switching up' ? [sayWords(up).graphical] : [],
+      notes:
+        title === 'Switching up'
+          ? [sayWords(up).graphical]
+          : title === 'Allowed models'
+            ? [
+                'Each allowed effort needs a capability rating. A model is allowed up to the max effort; lower supported efforts are added for you.',
+              ]
+            : [],
       // Name the active source when it is scoped to the project or the session.
       warnings: title === 'Routing mode' && mode.session ? [mode.session.graphical] : [],
     })),

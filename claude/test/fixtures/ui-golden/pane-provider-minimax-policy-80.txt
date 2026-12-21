@@ -140,6 +140,25 @@ Box flexDirection="column"
           "on a model that bills credits"
     Text
       " "
+    Box
+      Text color="suggestion" weight="semibold"
+        "ALLOWED MODELS"
+      Text dimColor=true
+        " · max effort and capability rating · edit, then Save"
+    Box
+      Box flexShrink=0 width=13
+        Text weight="semibold"
+          "flash max effort"
+      Box flexDirection="column" flexGrow=1 flexShrink=1
+        Box
+          Select key="allowed-max-flash" options=[{"value":"","label":"not allowed"},{"value":"low","label":"up to low"},{"value":"medium","label":"up to medium"},{"value":"high","label":"up to high"},{"value":"max","label":"up to max"}] value=""
+          Box flexShrink=0 width=2
+            Text
+              ""
+        Text dimColor=true wrap="wrap"
+          "hard ceiling: lower supported efforts are allowed"
+    Text
+      " "
     Button key="reset-policy" label="Inherit policy"
   Box
     Text color="suggestion" weight="semibold"

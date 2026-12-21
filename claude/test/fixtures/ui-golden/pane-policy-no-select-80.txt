@@ -146,6 +146,65 @@ Box flexDirection="column"
           "no model in router.json bills credits, so this has no effect"
     Text
       " "
+    Box
+      Text color="suggestion" weight="semibold"
+        "ALLOWED MODELS"
+      Text dimColor=true
+        " · max effort and capability rating · edit, then Save"
+    Box
+      Box flexShrink=0 width=13
+        Text weight="semibold"
+          "fable max effort"
+      Box flexDirection="column" flexGrow=1 flexShrink=1
+        Box
+          Text
+            "not allowed"
+          Box flexShrink=0 width=2
+            Text
+              ""
+        Text dimColor=true wrap="wrap"
+          "hard ceiling: lower supported efforts are allowed"
+    Box
+      Box flexShrink=0 width=13
+        Text weight="semibold"
+          "opus max effort"
+      Box flexDirection="column" flexGrow=1 flexShrink=1
+        Box
+          Text
+            "not allowed"
+          Box flexShrink=0 width=2
+            Text
+              ""
+        Text dimColor=true wrap="wrap"
+          "hard ceiling: lower supported efforts are allowed"
+    Box
+      Box flexShrink=0 width=13
+        Text weight="semibold"
+          "sonnet max effort"
+      Box flexDirection="column" flexGrow=1 flexShrink=1
+        Box
+          Text
+            "not allowed"
+          Box flexShrink=0 width=2
+            Text
+              ""
+        Text dimColor=true wrap="wrap"
+          "hard ceiling: lower supported efforts are allowed"
+    Box
+      Box flexShrink=0 width=13
+        Text weight="semibold"
+          "haiku max effort"
+      Box flexDirection="column" flexGrow=1 flexShrink=1
+        Box
+          Text
+            "not allowed"
+          Box flexShrink=0 width=2
+            Text
+              ""
+        Text dimColor=true wrap="wrap"
+          "hard ceiling: lower supported efforts are allowed"
+    Text
+      " "
     Button key="reset-policy" label="Inherit policy"
   Box
     Text color="suggestion" weight="semibold"

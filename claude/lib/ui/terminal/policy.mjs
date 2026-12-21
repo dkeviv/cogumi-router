@@ -16,6 +16,7 @@ export function terminalPolicy(ui, model, { columns }) {
   // The control's unsaved mark and its default where the value differs.
   const note = (field) => [ui.marker(field.changed && unsaved), field.default ? ui.dim(ui.say(field.default)) : null];
   const control = (key) => ui.select(tune[key].control);
+  const allowed = model.groups.find((group) => group.title === 'Allowed models');
   return [
     ...ui.panel(columns, [
       ui.line(ui.head('POLICY'), ui.dim(' · how readily the router changes models · edit, then Save')),
@@ -42,6 +43,14 @@ export function terminalPolicy(ui, model, { columns }) {
         ui.line('cap one cold cache write at ', control('cashCapUsd'), ' ', ...note(tune.cashCapUsd)),
         ui.help(model.creditsHint),
       ]),
+      ui.text(' '),
+      ui.line(ui.head('ALLOWED MODELS'), ui.dim(' · max effort and capability rating · edit, then Save')),
+      ...(allowed?.fields ?? []).map((field) =>
+        ui.field(LABEL, label(field.label), [
+          ui.line(ui.select(field.control), ...note(field)),
+          field.hint ? ui.help(ui.say(field.hint)) : null,
+        ]),
+      ),
       ui.text(' '),
       ui.Button({ key: 'reset-policy', label: model.reset.label, onPress: model.reset.press }),
     ]),

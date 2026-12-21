@@ -247,7 +247,7 @@ function unsavedTabs(config, view) {
   const changes = routingChanges(config, view);
   return {
     routes: changes.tiers.length + changes.cells.length + Number(changes.mode) > 0,
-    policy: changes.policy.length + Number(changes.baseline) > 0,
+    policy: changes.policy.length + Number(changes.baseline) + Number(changes.models) > 0,
   };
 }
 
@@ -313,6 +313,13 @@ function saveBarOf({ config, view, actions }, tab) {
     );
   for (const [key, label, format, field] of POLICY_ROWS.filter(([name]) => changes.policy.includes(name)))
     row(field, label, format(changes.saved[key]), format(changes.tuning[key]));
+  if (changes.models)
+    row(
+      'allowedModels',
+      'Allowed models',
+      `${config.allowedModels.length} allowed pair${config.allowedModels.length === 1 ? '' : 's'}`,
+      `${changes.draft.allowedModels.length} allowed pair${changes.draft.allowedModels.length === 1 ? '' : 's'}`,
+    );
   const { count } = changes;
   const listed = DRAFT_TABS.includes(tab);
   const confirms = Boolean(view.lastWrite && /^(Saved|Released)/.test(view.notice ?? ''));
