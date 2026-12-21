@@ -456,6 +456,18 @@ func (e *Engine) Decide(ctx context.Context, req *responses.Request, m responses
 		e.passThrough(m)
 		return responses.Rewrite{}, false
 	}
+	if kind == responses.KindSubagentStep {
+		// Avoid creating thread state for a subagent in Table mode. begin
+		// checks the same condition under the lock again, because an
+		// allowedModels update can change the engine between these points.
+		e.mu.Lock()
+		auto := e.cfg.RoutingEngine == config.RoutingEngineAuto
+		e.mu.Unlock()
+		if !auto {
+			e.passThrough(m)
+			return responses.Rewrite{}, false
+		}
+	}
 	th := e.thread(key)
 	th.step.Lock()
 	defer th.step.Unlock()

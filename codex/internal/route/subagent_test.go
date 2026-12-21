@@ -104,6 +104,9 @@ func TestSubagentStepIsNotRoutedInTableMode(t *testing.T) {
 	if h.asker.Calls() != 0 {
 		t.Fatalf("classifier calls = %d, want 0 in table mode", h.asker.Calls())
 	}
+	if th := h.engine.lookup("child"); th != nil {
+		t.Fatalf("table-mode subagent created thread state: %+v", th)
+	}
 }
 
 func TestSubagentDecisionDoesNotRaceAllowedModelsUpdate(t *testing.T) {
