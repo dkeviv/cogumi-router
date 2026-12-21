@@ -5,14 +5,16 @@ import "github.com/alexei-led/codex-router/internal/config"
 type actionKind int
 
 const (
-	actNone   actionKind = iota
-	actTab               // show view
-	actSelect            // list row: select, then open
-	actPin               // pin tier, or unpin it when pinned
-	actUnpin             // clear the pin
-	actMode              // set or clear the focused session's routing mode
-	actKey               // run the binding named key
-	actClose             // close the open popover or help overlay
+	actNone              actionKind = iota
+	actTab                          // show view
+	actSelect                       // list row: select, then open
+	actPin                          // pin tier, or unpin it when pinned
+	actUnpin                        // clear the pin
+	actMode                         // set or clear the focused session's routing mode
+	actKey                          // run the binding named key
+	actClose                        // close the open popover or help overlay
+	actAllowedMax                   // cycle a model's allowed effort ceiling
+	actAllowedCapability            // cycle one eligible effort's capability
 )
 
 // action is what a click does.
@@ -23,6 +25,8 @@ type action struct {
 	tier    config.Tier
 	mode    config.RoutingMode
 	key     string
+	model   string
+	effort  config.Effort
 }
 
 // zone is a clickable span of one screen row, x0 inclusive, x1 exclusive, in

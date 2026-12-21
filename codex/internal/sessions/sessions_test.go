@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -375,7 +376,7 @@ func TestSend(t *testing.T) {
 			}
 			got[0].ID = ""
 			want := route.Command{Op: route.OpPin, Session: sessWorkMain.ThreadID, Scope: route.ScopeSession, Tier: config.TierHigh}
-			if got[0] != want {
+			if !reflect.DeepEqual(got[0], want) {
 				t.Errorf("handler got %+v, want %+v", got[0], want)
 			}
 		})

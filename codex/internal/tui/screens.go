@@ -36,6 +36,7 @@ func (c *canvas) policy(v view) {
 	c.routesRows(s)
 	c.activityRoutesRows(s, v.routeDetails)
 	c.switchingRows(s.Policy)
+	c.allowedModelsRows(v)
 }
 
 // modeRow is a button per mode, the session's marked, and where it comes

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -190,7 +191,7 @@ func TestClicksSendCommands(t *testing.T) {
 			m, f := connected(t, s)
 			m.tab, m.popover = tt.tab, tt.popover
 			run(m, clickOn(t, m, tt.on))
-			if got := f.sentCmds(); !slices.Equal(got, []route.Command{tt.want}) {
+			if got := f.sentCmds(); !reflect.DeepEqual(got, []route.Command{tt.want}) {
 				t.Errorf("sent %+v, want %+v", got, tt.want)
 			}
 			if m.popover != popNone {

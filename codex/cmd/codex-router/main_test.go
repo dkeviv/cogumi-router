@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -1653,7 +1654,7 @@ func TestCtlSendsSessionCommands(t *testing.T) {
 				t.Fatalf("endpoint got %+v, want one command", got)
 			}
 			got[0].ID = ""
-			if got[0] != tc.want {
+			if !reflect.DeepEqual(got[0], tc.want) {
 				t.Errorf("endpoint got %+v, want %+v", got[0], tc.want)
 			}
 		})

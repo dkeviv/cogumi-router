@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -593,7 +594,7 @@ func TestFleetHomeCommandsReachEveryEndpointOfTheFocusedHome(t *testing.T) {
 	home := route.Command{Op: route.OpPause, Scope: route.ScopeHome}
 	mode := route.Command{Op: route.OpMode, Session: focus.ID, Mode: config.ModeQuality}
 	for c, want := range map[*fakeConn][]route.Command{w1: {home, mode}, w2: {home}} {
-		if got := c.sentCmds(); !slices.Equal(got, want) {
+		if got := c.sentCmds(); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s got %+v, want %+v", c.hello.EndpointID, got, want)
 		}
 	}

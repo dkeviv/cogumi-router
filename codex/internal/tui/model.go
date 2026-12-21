@@ -202,6 +202,10 @@ func (m *model) click(ms tea.Mouse) tea.Cmd {
 		return m.unpin()
 	case actMode:
 		return m.setMode(a.mode)
+	case actAllowedMax:
+		return m.cycleAllowedMax(a.model)
+	case actAllowedCapability:
+		return m.cycleAllowedCapability(a.model, a.effort)
 	case actKey:
 		if b, ok := keys.named(a.key); ok {
 			return m.run(b)
@@ -334,6 +338,24 @@ func (m *model) setMode(mode config.RoutingMode) tea.Cmd {
 		toast = "session mode cleared"
 	}
 	return m.command(route.Command{Op: route.OpMode, Session: m.st.focus, Mode: mode}, toast)
+}
+
+func (m *model) cycleAllowedMax(model string) tea.Cmd {
+	next := cycleAllowedMax(m.snap(), model)
+	if slices.Equal(next, m.snap().AllowedModels) {
+		m.notice = "allowed models: that change is not valid"
+		return nil
+	}
+	return m.command(route.Command{Op: route.OpAllowedModels, Session: m.st.focus, AllowedModels: next}, "allowed models updated")
+}
+
+func (m *model) cycleAllowedCapability(model string, effort config.Effort) tea.Cmd {
+	next := cycleAllowedCapability(m.snap(), model, effort)
+	if slices.Equal(next, m.snap().AllowedModels) {
+		m.notice = "allowed models: that change is not valid"
+		return nil
+	}
+	return m.command(route.Command{Op: route.OpAllowedModels, Session: m.st.focus, AllowedModels: next}, "allowed models updated")
 }
 
 // show opens view t. Going on into Sessions lands on the list, going back

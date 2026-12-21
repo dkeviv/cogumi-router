@@ -3,7 +3,7 @@ package tui
 import (
 	"errors"
 	"image/color"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -54,10 +54,10 @@ func TestKeysSendCommands(t *testing.T) {
 			m.tab = tt.tab
 			pressAll(m, tt.keys...)
 			var want []route.Command
-			if tt.want != (route.Command{}) {
+			if !reflect.DeepEqual(tt.want, route.Command{}) {
 				want = []route.Command{tt.want}
 			}
-			if got := f.sentCmds(); !slices.Equal(got, want) {
+			if got := f.sentCmds(); !reflect.DeepEqual(got, want) {
 				t.Errorf("sent %+v, want %+v", got, want)
 			}
 		})
