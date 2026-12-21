@@ -212,10 +212,11 @@
     "Static review and repository harness tests only: no live Claude Code conversation, Codex model response, or GUI click-through was run in this pass. Host event ordering and actual app-server child/thread notifications remain external assumptions.",
     "The audit followed the changed subagent paths outward into Auto target selection, thread eviction, intent restore, the Codex whole-home brain, and SettingsWriter. Unrelated routing modes, classifier transports, and UI rendering were not fully re-audited.",
     "FM-001 is reachable from the pre-existing Auto path as well as the new subagent path; it is inside this change scope because R14/S8 require the same allowedModels ceiling for subagents.",
-    "The routed-subagent trigger relies on a live Codex host supplying the exact thread_spawn metadata; requirements §6 records that no live automatic subagent run has yet been observed. Host event ordering and app-server child notifications remain external assumptions.",
-    "Concurrent Claude agent.spawn/config reload interleavings and the lifecycle of agentEfforts after session end were not established by a live host trace; they are not asserted as findings here."
+    "The routed-subagent trigger relies on a live Codex host supplying the exact thread_spawn metadata; requirements \u00a76 records that no live automatic subagent run has yet been observed. Host event ordering and app-server child notifications remain external assumptions.",
+    "Concurrent Claude agent.spawn/config reload interleavings and the lifecycle of agentEfforts after session end were not established by a live host trace; they are not asserted as findings here.",
+    "Post-final-review residual (minor, not routing correctness): SettingsWriter retains a small generation tombstone and per-thread gate for each forgotten thread id. Under a very long-lived process and many distinct subagent ids this still grows slowly; compacting tombstones once no in-flight write can reference them is a non-blocking follow-up."
   ],
-  "notes": "Final FA pass after two independent Superpowers reviews: 12 rows, code head fd421de38f1a70230e6ed4a9cf6942eea2a57ccc. All actions are closed; the cited regression tests were executed successfully. The FA-only metadata commit follows this code head. Occurrence values remain code-reachability proxies, not production measurements.",
+  "notes": "Final state after two independent Superpowers code-review rounds: no Critical or Important findings remain; reviewer verdict Ready to merge: Yes. Twelve FA rows, 0 validator errors/warnings; all actions closed. Code head fd421de; this is a documentation-only refresh. Occurrence values are code-reachability proxies, not production measurements. The only residual is the minor SettingsWriter tombstone/gate retention recorded in limitations.",
   "rows": [
     {
       "id": "FM-001",
