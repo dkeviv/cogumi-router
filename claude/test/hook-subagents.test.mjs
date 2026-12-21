@@ -27,6 +27,24 @@ async function started(file = {}, options = JEV_KEY) {
   return h;
 }
 
+const ALLOWED_SUBAGENT_PAIRS = [
+  { model: 'haiku', effort: 'medium', capability: 0 },
+  { model: 'haiku', effort: 'high', capability: 1 },
+  { model: 'sonnet', effort: 'high', capability: 2 },
+  { model: 'opus', effort: 'high', capability: 3 },
+];
+
+async function startedAllowed(file = {}, parentModel = 'claude-opus-5-5') {
+  const h = harness(JEV_KEY);
+  h.files.set(
+    CONFIG,
+    JSON.stringify({ routingEngine: 'auto', allowedModels: ALLOWED_SUBAGENT_PAIRS, subagentRouting: 'on', ...file }),
+  );
+  h.model(parentModel);
+  await h.event('session.start', { cwd: '/fixture' });
+  return h;
+}
+
 // One reply of the agent's loop and its turn's end, so its counts reach the store.
 async function finish(h, agentId, model) {
   await drain(h.step({ ...step, turnId: `${agentId}-t`, agentId, model }));
@@ -441,4 +459,85 @@ test('resuming a subagent leaves its spawn and its record alone', async () => {
   assert.equal(h.view().subagentsRunning, 0);
   assert.equal(routedOf(h, 'general-purpose').agents, routedBefore);
   assert.deepEqual(kept(h).passed, before.passed);
+});
+
+test('allowedModels routes a fixed-type subagent to the allowed baseline', async () => {
+  const h = await startedAllowed({
+    allowedModels: [
+      { model: 'sonnet', effort: 'medium', capability: 0 },
+      { model: 'opus', effort: 'high', capability: 3 },
+    ],
+  });
+  const { sent } = await h.spawn(spawnInput());
+  assert.equal(sent.model, 'claude-sonnet-5-5');
+});
+
+test('allowedModels uses the subagent classifier ladder and keeps equal-capability list order', async () => {
+  const hard = await startedAllowed(
+    {
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'haiku', effort: 'high', capability: 1 },
+        { model: 'sonnet', effort: 'high', capability: 2 },
+      ],
+    },
+    'claude-sonnet-5-5',
+  );
+  answering(hard, HARD);
+  assert.equal((await hard.spawn(spawnInput({ subagentType: 'general-purpose' }))).sent.model, 'claude-sonnet-5-5');
+
+  const low = await startedAllowed();
+  answering(low, LOW);
+  assert.equal((await low.spawn(spawnInput({ subagentType: 'general-purpose' }))).sent.model, 'claude-haiku-5-5');
+  assert.equal(
+    (await low.spawn(spawnInput({ subagentType: 'general-purpose' }))).sent.model,
+    'claude-haiku-5-5',
+    'the earlier allowed pair wins when capability is equal',
+  );
+});
+
+test('allowedModels applies the chosen subagent effort on its step', async () => {
+  const h = await startedAllowed(
+    {
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'haiku', effort: 'high', capability: 1 },
+      ],
+      subagentRouting: 'on',
+    },
+    'claude-haiku-5-5',
+  );
+  answering(h, HARD);
+  const { sent } = await h.spawn(spawnInput({ subagentType: 'general-purpose' }));
+  assert.equal(sent.model, 'claude-haiku-5-5');
+  await drain(h.step({ ...step, agentId: 'a1', model: sent.model, effort: 'max' }));
+  assert.equal(h.requests.at(-1).effort, 'high');
+});
+
+test('allowedModels clamps an unknown routed agent but leaves an unlisted explicit model untouched', async () => {
+  const h = await startedAllowed(
+    {
+      allowedModels: [
+        { model: 'haiku', effort: 'medium', capability: 0 },
+        { model: 'haiku', effort: 'high', capability: 1 },
+      ],
+      subagentRouting: 'on',
+    },
+    'claude-haiku-5-5',
+  );
+  await drain(h.step({ ...step, agentId: 'clamped', model: 'claude-haiku-5-5', effort: 'max' }));
+  assert.equal(h.requests.at(-1).effort, 'high');
+  await drain(h.step({ ...step, agentId: 'explicit', model: 'claude-opus-5-5', effort: 'max' }));
+  assert.equal(h.requests.at(-1).model, 'claude-opus-5-5');
+  assert.equal(h.requests.at(-1).effort, 'max');
+});
+
+test('allowedModels passes a spawn through when availableModels leaves no allowed pair', async () => {
+  const h = await startedAllowed(
+    { allowedModels: [{ model: 'haiku', effort: 'medium', capability: 0 }] },
+    'claude-haiku-5-5',
+  );
+  h.settings({ availableModels: ['claude-opus-5-5'] });
+  const input = spawnInput();
+  assert.equal((await h.spawn(input)).sent, input);
 });

@@ -9,7 +9,12 @@ import {
   recordTurn,
   turnActivity,
 } from '../lib/activity-stats.mjs';
-import { allowedModelsSource } from '../lib/allowed-models.mjs';
+import {
+  allowedModelsSource,
+  allowedSubagentEffort,
+  allowedSubagentPairs,
+  chooseAllowedSubagentPair,
+} from '../lib/allowed-models.mjs';
 import {
   advanceDemand,
   assessCandidates,
@@ -454,6 +459,8 @@ function createRouter(options) {
     // Each spawned agent's record by agentId (spawnRecord, `running` between its steps and its turn's end), and when
     // each parent loop last finished an agent of a type, for respawns.
     agents: new Map(),
+    // The allowed effort chosen for a routed subagent, applied to every step of that agent.
+    agentEfforts: new Map(),
     finished: new Map(),
     // The model each agent's last request ran, for holding after a StopFailure, which names no model.
     agentRequests: new Map(),
@@ -3857,6 +3864,7 @@ function spawnClientOf(router, id) {
 async function decideSpawn($, router, cfg, e, definition, signal) {
   let alias = typeRoute(cfg, e, definition).route;
   let failed = false;
+  let advice = null;
   if (alias === CLASSIFY) {
     const entry = activeClassifier(cfg);
     const credentials = await resolveCredentials(entry, (name) => settingOf($, router, name));
@@ -3872,21 +3880,38 @@ async function decideSpawn($, router, cfg, e, definition, signal) {
       turns: [],
       signal,
     });
+    advice = result.advice;
     alias = classifiedAlias(cfg, result.advice);
     failed = !result.advice;
   }
-  // The full id, not an alias: a family alias would resolve to the parent's exact model when the families match.
-  const model = alias ? cfg.models[alias].id : null;
   // Settings that cannot be read may hold an availableModels list, so the model is not sent.
   const settings = await $.settings.read().catch(() => null);
-  if (!model || !settings || !isModelAllowed(model, settings.availableModels, e.parentModel))
-    return { choice: 'core', model: null, failed };
+  if (!settings) return { choice: 'core', model: null, failed };
+  let model;
+  let effort;
+  if (cfg.routingEngine === 'auto' && Array.isArray(cfg.allowedModels) && cfg.allowedModels.length > 0) {
+    // The allowed pair ladder replaces the legacy per-type/light-standard-heavy model choice.
+    // An unlisted alias is never a candidate; fixed types with no advice use the baseline.
+    const pairs = allowedSubagentPairs(cfg).filter((candidate) =>
+      isModelAllowed(candidate.model, settings.availableModels, e.parentModel),
+    );
+    const pair = chooseAllowedSubagentPair(pairs, advice);
+    if (!pair) return { choice: 'core', model: null, failed };
+    alias = pair.alias;
+    model = pair.model;
+    effort = pair.effort;
+  } else {
+    // The full id, not an alias: a family alias would resolve to the parent's exact model when the families match.
+    model = alias ? cfg.models[alias].id : null;
+    if (!model || !isModelAllowed(model, settings.availableModels, e.parentModel))
+      return { choice: 'core', model: null, failed };
+  }
   // The router's own override is suppressed when its chosen model is held out right now: the spawn keeps Claude
   // Code's model, which may itself be the held one (main routing reaches the same conclusion for its own requests).
   const { value: loop } = await $.state.get({ ...LOOP, id: 'main' });
   const held = heldIds(cfg, loop?.held, await accountHoldsOf($, cfg, router), Date.now());
   if (held.some((id) => isSameModel(id, model))) return { choice: 'core', model: null, failed };
-  return { choice: alias, model, failed };
+  return { choice: alias, model, effort, failed };
 }
 
 // One model per subagent, chosen before its cache exists. `on` waits for the decision and sends its model, which
@@ -3914,6 +3939,7 @@ async function spawnAgent($, router, e, next) {
   const decision = pass ? null : await decideSpawn($, router, cfg, e, definition, next.signal).catch(() => null);
   const routed = Boolean(decision?.model);
   const result = await next(decision?.model ? { ...e, model: decision.model } : e);
+  if (result.agentId && decision?.effort) router.agentEfforts.set(result.agentId, decision.effort);
   if (result.agentId && (pass || decision))
     await noteSpawn($, router, { cfg, e, pass, decision, routed, result, definition }).catch(() => {});
   return result;
@@ -3989,12 +4015,14 @@ async function subagentTtlOf($) {
 // A subagent's step runs exactly as Claude Code sent it: a model switch between its steps would rewrite its context
 // cold. Its reply is added to its spawn record; the record never breaks the step.
 async function* stepAgent($, router, e, next) {
+  const effort = router.agentEfforts.get(e.agentId) ?? allowedSubagentEffort(router.config, e.model, e.effort);
+  const stepInput = effort != null && effort !== e.effort ? { ...e, effort } : e;
   // The model this agent's request ran, for a failure's hold: StopFailure names no model and `lastRequested` is the
   // main conversation's request.
   if (typeof e.model === 'string') router.agentRequests.set(e.agentId, e.model);
   const sentAt = Date.now();
   const sentHolds = router.accountHolds?.value;
-  const response = reportedResponse(router.config, yield* next(e));
+  const response = reportedResponse(router.config, yield* next(stepInput));
   if (response?.usage)
     await endAnsweredHold($, router, router.config, e.model, response.usage, { at: sentAt, holds: sentHolds });
   if (router.agents.has(e.agentId) && response?.usage) {
@@ -4527,6 +4555,7 @@ async function endSession($, router) {
   // Agents still running when the session ends: what they did so far is counted.
   const agents = [...router.agents.values()];
   router.agents.clear();
+  router.agentEfforts.clear();
   router.finished.clear();
   await flushSubagents($, router, agents);
   router.view = {
