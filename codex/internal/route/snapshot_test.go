@@ -98,6 +98,30 @@ func TestModelUsageAndHigherModelCosts(t *testing.T) {
 	}
 }
 
+func TestModelUsageKeepsTokensWhenPricingIsIncomplete(t *testing.T) {
+	at := time.Date(2026, 10, 13, 18, 0, 0, 0, time.UTC)
+	prices := map[string]config.Price{
+		"alpha":   {Input: 1, CachedInput: .1, Output: 2},
+		"native":  {Input: 5, CachedInput: .5, Output: 10},
+		"partial": {Input: 1},
+	}
+	st := newTally()
+	st.reply(Decision{Route: config.Route{Model: "alpha"}}, responses.Usage{InputTokens: 1000, CachedInputTokens: 200, OutputTokens: 100}, at, prices, "native")
+	st.reply(Decision{Route: config.Route{Model: "partial"}}, responses.Usage{InputTokens: 500, CachedInputTokens: 800, OutputTokens: 50}, at, prices, "native")
+
+	if got, want := st.ModelUsage["partial"], (ModelUsage{Replies: 1, InputTokens: 500, CachedInputTokens: 500, OutputTokens: 50}); got != want {
+		t.Fatalf("unpriced ModelUsage = %+v, want %+v", got, want)
+	}
+	if st.PricedReplies != 1 || st.EligibleReplies != 2 {
+		t.Fatalf("pricing coverage = %d/%d, want 1/2", st.PricedReplies, st.EligibleReplies)
+	}
+	for _, candidate := range st.ModelCosts {
+		if candidate.Model == "partial" {
+			t.Fatalf("incomplete price was used as a candidate: %+v", st.ModelCosts)
+		}
+	}
+}
+
 func TestModelUsageAndHigherModelCostsAreCopied(t *testing.T) {
 	st := newTally()
 	prices := map[string]config.Price{"alpha": {Input: 1, CachedInput: .1, Output: 2}}

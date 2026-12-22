@@ -396,10 +396,11 @@ func (m *model) cycle(d int) {
 // cycleCompare walks Auto, then each candidate in the engine's cost order,
 // back to Auto. An unknown selection is treated as Auto before the step.
 func (m *model) cycleCompare() {
-	costs := m.snap().Stats.ModelCosts
-	if len(costs) == 0 {
+	st := m.snap().Stats
+	if !comparisonAvailable(st) {
 		return
 	}
+	costs := st.ModelCosts
 	i := slices.IndexFunc(costs, func(c route.ModelCost) bool { return c.Model == m.compareModel })
 	switch {
 	case i < 0 || i+1 == len(costs):

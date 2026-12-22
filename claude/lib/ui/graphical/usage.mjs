@@ -85,7 +85,7 @@ export function graphicalUsage(ui, source, { columns }) {
         summaryCard(ui, model.summary, model.stats),
         model.higher ? higherCard(ui, model.higher) : null,
         model.trend?.chart || model.trend?.single ? trendCard(ui, model.trend) : null,
-        model.breakdown ? breakdownCard(ui, model.breakdown, model.compare) : null,
+        model.breakdown ? breakdownCard(ui, model.breakdown, model.compare, wide) : null,
         model.insights ? insightsCard(ui, model.insights) : null,
         model.cache ? cacheCard(ui, model.cache) : null,
         agentsCard(ui, model.agents),
@@ -199,7 +199,7 @@ function nameParts(ui, name) {
 
 // The grouping and What if over the cost by activity, model or tier, each row a bar of its share; an open row's
 // children and cost parts in the same card; What if's rows under them when it is on.
-function breakdownCard(ui, breakdown, compare) {
+function breakdownCard(ui, breakdown, compare, wide) {
   const { group } = breakdown;
   const controls = wrapRow(
     ui,
@@ -249,6 +249,9 @@ function breakdownCard(ui, breakdown, compare) {
       share: ui.meter({ value: row.share.value, tone: 'accent', text: row.share.text }),
     },
     ...row.children.map((child) => ({ name: indented(ui, nameParts(ui, child.name)), ...numbers(child), share: '' })),
+    ...(wide && breakdown.group.value === 'model' && !row.open && row.tokens
+      ? [{ span: indented(ui, [footnote(ui, row.tokens.text)]) }]
+      : []),
     ...(row.note ? [{ span: indented(ui, [footnote(ui, row.note.graphical)]) }] : []),
   ]);
   return ui.section(breakdown.title, {}, [

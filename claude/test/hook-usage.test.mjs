@@ -439,6 +439,20 @@ test('the Usage period is kept across sessions, and a period the store cannot na
   assert.equal(h.view().usagePeriod, 'session');
 });
 
+test('the Usage comparison model is view-only and a new session starts Auto', async () => {
+  const h = harness(JEV_KEY);
+  answering(h, jevResponse('low', LOW));
+  await h.event('session.start', { cwd: '/fixture' });
+  await turn(h, 't1', 'claude-haiku-5-5');
+  await press(h, 'tab-usage');
+  await press(h, 'usage-baseline', 'claude-sonnet-5-5');
+  assert.equal(h.view().usageBaseline, 'claude-sonnet-5-5');
+  await h.event('session.end', { reason: 'clear' });
+  h.clear('s2');
+  await h.event('session.start', { cwd: '/fixture' });
+  assert.equal(h.view().usageBaseline, null);
+});
+
 test('with routing off a reply is not counted, and your model’s cache still follows it', async () => {
   const h = harness(JEV_KEY);
   await h.event('session.start', { cwd: '/fixture' });

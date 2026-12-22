@@ -115,6 +115,16 @@ test('without Select, terminal offers the next comparison and wraps back to auto
     controls(tree).some((control) => control.key === 'usage-baseline'),
     false,
   );
+
+  const last = renderPanel(withoutSelect, DEFAULTS, view({ usageBaseline: 'claude-haiku-5-5' }), null, actions, {
+    columns: 100,
+    now: NOW,
+  });
+  const wrap = controls(last).find((control) => control.key === 'usage-baseline-next');
+  assert.ok(wrap, 'no wrap comparison button');
+  assert.equal(wrap.label, 'Next: Auto — costliest (Opus 5.5)');
+  wrap.onPress();
+  assert.deepEqual(calls.at(-1), ['usageBaseline', null]);
 });
 
 test('the view starts with an automatic baseline', () => {

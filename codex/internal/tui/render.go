@@ -602,7 +602,7 @@ func footerBindings(v view) []key.Binding {
 				out = append(out, keys.Routes)
 			}
 		}
-		if v.tab == TabUsage && len(v.snap.Stats.ModelCosts) > 0 {
+		if v.tab == TabUsage && comparisonAvailable(v.snap.Stats) {
 			out = append(out, keys.Compare)
 		}
 		out = append(out, described(keys.Toggle, toggle), described(keys.Home, home))
@@ -666,6 +666,12 @@ func pricingComplete(st route.Stats) bool {
 		total = st.Replies
 	}
 	return total > 0 && st.PricedReplies == total
+}
+
+// comparisonAvailable is the single gate for the Higher model block and its key:
+// there must be complete pricing coverage and at least one candidate to choose.
+func comparisonAvailable(st route.Stats) bool {
+	return pricingComplete(st) && len(st.ModelCosts) > 0
 }
 
 func pricingCoverage(st route.Stats) []seg {

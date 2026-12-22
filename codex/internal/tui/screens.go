@@ -245,7 +245,7 @@ func (c *canvas) usage(v view) {
 		return
 	}
 	if !pricingComplete(st) {
-		c.flow(kv("Usage"), pricingCoverage(st))
+		c.flow(kv("Usage"), pricingCoverage(st), mainThreadOnly)
 	} else {
 		c.flow(kv("Usage"), append(savedParts(st, "Routing "), mainThreadOnly)...)
 		if st.SavingsUSD > 0 || st.ExtraUSD > 0 {
@@ -258,7 +258,7 @@ func (c *canvas) usage(v view) {
 			[]seg{dim(fmt.Sprintf("≈ %s with no routing", dollars(st.BaselineUSD)))})
 		c.flow(blankKV(), []seg{dim("plan is limits, not billed")}, []seg{dim("≈ is list price")})
 	}
-	if pricingComplete(st) && len(st.ModelCosts) > 0 {
+	if comparisonAvailable(st) {
 		c.blank()
 		c.higherModel(st, v.compareModel)
 	}

@@ -89,6 +89,9 @@ func TestUsageComparisonNeedsCompletePricingButTokensDoNot(t *testing.T) {
 	if !strings.Contains(out, "By model") || !strings.Contains(out, "gpt-6-sol · 22 replies") {
 		t.Errorf("token rows disappeared with incomplete pricing:\n%s", out)
 	}
+	if !strings.Contains(out, "main thread") {
+		t.Errorf("token rows lost their main-thread scope qualifier:\n%s", out)
+	}
 
 	old := fixture()
 	old.Stats.ModelUsage, old.Stats.ModelCosts = nil, nil
@@ -187,6 +190,24 @@ func viewWithSnapshot(m *model, s route.Snapshot) view {
 	v.snap = s
 	v.tab = TabUsage
 	return v
+}
+
+func TestUsageComparisonActionRequiresCompletePricing(t *testing.T) {
+	m, _ := connected(t, fixture())
+	m.tab = TabUsage
+	incomplete := fixture()
+	incomplete.Stats.PricedReplies = 47
+
+	if got := footerText(viewWithSnapshot(m, incomplete)); strings.Contains(got, "compare model") {
+		t.Errorf("footer offers compare model without a visible comparison: %s", got)
+	}
+
+	m.st.snap = &incomplete
+	m.compareModel = "gpt-6-sol"
+	press(m, "c")
+	if m.compareModel != "gpt-6-sol" {
+		t.Fatalf("c changed hidden comparison from %q to %q", "gpt-6-sol", m.compareModel)
+	}
 }
 
 func TestUsageComparisonResetsWhenTheFocusedSessionChanges(t *testing.T) {

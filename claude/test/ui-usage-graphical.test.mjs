@@ -229,6 +229,30 @@ for (const surface of SURFACES) {
     assert.deepEqual(calls, [['usageBaseline', 'claude-sonnet-5-5']]);
   });
 
+  test(`${surface}: Higher model stays visible in a narrow pane and omits a zero-baseline percentage`, () => {
+    const narrow = card(draw({}, { surface, columns: 60 }), 'Higher model');
+    assert.ok(narrow, 'narrow Higher model card');
+    const narrowWords = texts(narrow);
+    for (const word of [
+      'Higher model',
+      'Auto — costliest (Opus 5.5)',
+      'Est. cost incurred',
+      '≈$4.30',
+      'Cost with higher model',
+      '≈$9.00',
+      '−$4.70 (−52%) vs higher model',
+      'same tokens · list-price estimate · main thread',
+    ])
+      assert.ok(narrowWords.includes(word), `${word} in ${narrowWords.join('|')}`);
+
+    const zero = structuredClone(SESSION);
+    for (const day of Object.values(zero.days)) for (const pair of Object.values(day.whatIf)) pair[1] = 0;
+    const free = card(draw({ usageSession: zero }, { surface }), 'Higher model');
+    const freeWords = texts(free);
+    assert.ok(freeWords.includes('+$4.30 vs higher model'), freeWords.join('|'));
+    assert.ok(!freeWords.some((word) => word.includes('%')), freeWords.join('|'));
+  });
+
   test(`${surface}: the period control is a row of Buttons, the shown period primary, with no hotkey hint text`, () => {
     const tree = draw({ usagePeriod: '7d' }, { surface });
     const keys = ['session', 'today', '7d', '30d', 'month', 'all'].map((id) => `period-${id}`);
@@ -340,6 +364,19 @@ for (const surface of SURFACES) {
         words.some((word) => word.includes(text)),
         `${text} in ${words.join('|')}`,
       );
+  });
+
+  test(`${surface}: a wide unexpanded model row also shows its token counts`, () => {
+    const tree = draw({ usageGroup: 'model' }, { surface });
+    const words = texts(card(tree, 'Breakdown'));
+    for (const text of ['input 4.4K', 'cache read 3.2K', 'output 40'])
+      assert.ok(
+        words.some((word) => word.includes(text)),
+        `${text} in ${words.join('|')}`,
+      );
+
+    const narrow = draw({ usageGroup: 'model' }, { surface, columns: 60 });
+    assert.ok(!texts(card(narrow, 'Breakdown')).some((word) => word.includes('input 4.4K')));
   });
 
   test(`${surface}: an open row lists its children inside the same card, indented, and its cost parts`, () => {

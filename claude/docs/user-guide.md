@@ -326,7 +326,7 @@ The hover controls need a pointer. From the keyboard use `/router off` or the pa
 
 ![Classifier: one row per classifier, the active classifier's deadline against its wait, the agreement with tools across sessions, and Undo after a switch](router-pane-classifier.svg)
 
-![Usage over 7 days: the difference against unrouted, a cost table whose rows add up, tokens, cost by activity, cost by day and the cell worth a look](router-pane-usage.svg)
+![Usage over 7 days: a Higher model comparison, the difference against unrouted, a cost table whose rows add up, tokens, cost by activity, cost by day and the cell worth a look](router-pane-usage.svg)
 
 </details>
 

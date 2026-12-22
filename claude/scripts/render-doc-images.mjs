@@ -251,7 +251,7 @@ pane(
 pane(
   paneViews.usage,
   'Router pane, Usage tab',
-  'The last 7 days across sessions: the period row, the difference against unrouted first, then a cost table whose rows add up (the main thread with its cheaper-model saving and cache rebuilds, the subagents, the total) with each row against unrouted, the replies and tokens, the cost by activity with code opened to its routes and cost parts, the cost by day, what is worth a look with a link to Routes, subagents, and Delete history.',
+  'The last 7 days across sessions: the period row, a Higher model comparison (estimated cost incurred, cost with the same tokens at the costliest complete model, and a Compare with selector), the difference against unrouted first, then a cost table whose rows add up (the main thread with its cheaper-model saving and cache rebuilds, the subagents, the total) with each row against unrouted, the replies and tokens, the cost by activity with code opened to its routes and cost parts, the cost by day, what is worth a look with a link to Routes, subagents, and Delete history.',
   'router-pane-usage.svg',
   config,
   null,
