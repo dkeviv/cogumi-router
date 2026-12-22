@@ -30,6 +30,7 @@ import { dayLabel, plural, sentence } from './format.mjs';
 import { agentsOf } from './usage-agents.mjs';
 import { breakdownOf, compareOf, insightsOf } from './usage-breakdown.mjs';
 import { cacheOf } from './usage-cache.mjs';
+import { higherViewOf } from './usage-higher.mjs';
 import { chartOf, finite, PERIOD_PHRASE, saving, spanText } from './usage-shared.mjs';
 
 /** @typedef {import('../tokens.mjs').Tone} Tone */
@@ -86,6 +87,7 @@ function yourTier(config, view) {
  * @property {{ value: string, options: { value: string, key: string, label: string, selected: boolean, hotkey?: string }[], pick: (period: string) => void, hint: string }} period
  * @property {{ text: string, model: { text: string, tier: string | null } | null, graphical: string }} scope
  * @property {any} summary the cost ledger
+ * @property {any} higher the cost on one higher model, or null without full coverage
  * @property {{ text: string } | null} stats
  * @property {any} breakdown
  * @property {any} compare
@@ -122,6 +124,7 @@ export function usageOf({ config, view, usage, actions, now }) {
     period: periodOf(period, actions),
     scope: scopeOf(config, view, period, summary, now),
     summary: summaryOf(config, view, period, cost, legacy, actions),
+    higher: replies ? higherViewOf(view, summary, actions, cost.billing) : null,
     stats: replies ? statsOf({ ...summary.observed, turns: summary.turns }) : null,
     breakdown: replies ? breakdownOf(view, actions, summary, compare, cost.billing) : null,
     compare: replies ? compareOf(view, actions, summary, cost.billing) : null,

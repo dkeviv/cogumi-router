@@ -82,11 +82,19 @@ test('desktop Usage: the cards draw in the engine and their controls answer', as
     'period-7d',
     'group-model',
     'usage-compare',
+    'usage-baseline',
     'row-activity:code',
     'delete-history',
   ])
     await need(pane, { key });
   expect(await pane.find({ type: 'Text', text: /p next|g next/ })).toBeUndefined();
+
+  await pane.select({ key: 'usage-baseline', value: 'claude-sonnet-5-5' });
+  expect(state.view.usageBaseline).toBe('claude-sonnet-5-5');
+  await pane.redraw();
+  await need(pane, { type: 'Text', text: 'Cost with higher model' });
+  await pane.select({ key: 'usage-baseline', value: '' });
+  expect(state.view.usageBaseline).toBe(null);
 
   await pane.press({ key: 'group-model' });
   expect(state.view.usageGroup).toBe('model');

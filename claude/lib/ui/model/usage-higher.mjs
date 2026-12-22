@@ -1,6 +1,9 @@
 // The Usage view's "what if every token ran on one model" comparison: pure arithmetic over
 // the recorded What-if totals (summary.whatIf). It does not change usage records or routing.
 
+import { costText, modelName, signedUsd } from '../../display.mjs';
+import { savingTone } from '../tokens.mjs';
+
 /**
  * Pick a comparison model and compare its recorded all-on-one-model cost with
  * the routed cost of the same replies.
@@ -39,5 +42,71 @@ export function higherModelOf(summary, selected = null) {
     differenceUsd,
     differencePct: chosen.usd > 0 ? (differenceUsd / chosen.usd) * 100 : null,
     candidates,
+  };
+}
+
+const signedPercent = (value) => {
+  const rounded = Math.round(value);
+  if (rounded === 0) return '0%';
+  return `${rounded < 0 ? '−' : '+'}${Math.abs(rounded)}%`;
+};
+
+/**
+ * The words, values and choice the Usage renderers draw for the automatic
+ * or explicitly selected comparison model.
+ *
+ * @param {any} view the router view, including usageBaseline
+ * @param {any} summary a summarize() result
+ * @param {any} actions the pane actions
+ * @param {any} billing the billing product, passed to costText
+ */
+export function higherViewOf(view, summary, actions, billing) {
+  const higher = higherModelOf(summary, view?.usageBaseline ?? null);
+  if (!higher) return null;
+  const value = higher.automatic ? '' : higher.model;
+  const options = [
+    {
+      value: '',
+      label: `Auto — costliest (${modelName(higher.costliest)})`,
+    },
+    ...higher.candidates.map((candidate) => ({
+      value: candidate.id,
+      label: modelName(candidate.id),
+    })),
+  ];
+  const at = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  );
+  const next = options[(at + 1) % options.length];
+  if (!next) return null;
+  const pick = (id) => actions.usageBaseline(id === '' ? null : id);
+  return {
+    title: 'Higher model',
+    model: modelName(higher.model),
+    automatic: higher.automatic,
+    amounts: [
+      { label: 'Est. cost incurred', value: costText(higher.actualUsd, billing) },
+      { label: 'Cost with higher model', value: costText(higher.higherUsd, billing) },
+    ],
+    difference: {
+      text: `${signedUsd(higher.differenceUsd)}${
+        higher.differencePct === null ? '' : ` (${signedPercent(higher.differencePct)})`
+      } vs higher model`,
+      tone: savingTone(higher.differenceUsd),
+    },
+    note: 'same tokens · list-price estimate · main thread',
+    choice: {
+      key: 'usage-baseline',
+      label: 'Compare with',
+      value,
+      options,
+      pick,
+      cycle: {
+        key: 'usage-baseline-next',
+        label: `Next: ${next.label}`,
+        press: () => pick(next.value),
+      },
+    },
   };
 }

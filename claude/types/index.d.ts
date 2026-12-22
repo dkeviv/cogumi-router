@@ -258,6 +258,7 @@ declare module 'claude-code' {
     usagePeriod?: RouterUsagePeriod;
     usageGroup?: 'activity' | 'model' | 'tier';
     usageCompare?: boolean;
+    usageBaseline?: string | null;
     usageOpen?: string | null;
     confirmDelete?: boolean;
     configPath?: string | null;

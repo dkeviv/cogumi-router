@@ -172,8 +172,9 @@ const MIXED_BILLING = {
 for (const surface of SURFACES) {
   test(`${surface}: a period with cache records adds a Cache writes card after Worth a look, by cause and by model`, () => {
     const tree = draw({ usageSession: CACHE_SESSION, usageStore: CACHE_SESSION }, { surface });
-    assert.deepEqual(cards(tree).map(titleOf).slice(0, 5), [
+    assert.deepEqual(cards(tree).map(titleOf).slice(0, 6), [
       'Summary',
+      'Higher model',
       'Trend',
       'Breakdown',
       'Cache writes',
@@ -192,6 +193,7 @@ for (const surface of SURFACES) {
     const tree = draw({}, { surface });
     assert.deepEqual(cards(tree).map(titleOf), [
       'Summary',
+      'Higher model',
       'Trend',
       'Breakdown',
       'Worth a look',
@@ -202,6 +204,29 @@ for (const surface of SURFACES) {
     const last = kids(column).at(-1);
     assert.equal(byKey(last, 'delete-history').type, 'Button');
     assert.equal(find(last, isCard).length, 0);
+  });
+
+  test(`${surface}: Higher model shows both amounts and its selector`, () => {
+    const higher = card(draw({}, { surface }), 'Higher model');
+    const words = texts(higher);
+    assert.ok(words.includes('Auto — costliest (Opus 5.5)'), words.join('|'));
+    for (const word of [
+      'Est. cost incurred',
+      '≈$4.30',
+      'Cost with higher model',
+      '≈$9.00',
+      '−$4.70 (−52%) vs higher model',
+      'same tokens · list-price estimate · main thread',
+    ])
+      assert.ok(words.includes(word), `${word} in ${words.join('|')}`);
+    const select = byKey(higher, 'usage-baseline');
+    assert.ok(select);
+    assert.equal(select.props.value, '');
+    assert.equal(select.props.options[0].value, '');
+    assert.match(select.props.options[0].label, /^Auto — costliest/);
+    calls.length = 0;
+    select.props.onSelect('claude-sonnet-5-5');
+    assert.deepEqual(calls, [['usageBaseline', 'claude-sonnet-5-5']]);
   });
 
   test(`${surface}: the period control is a row of Buttons, the shown period primary, with no hotkey hint text`, () => {

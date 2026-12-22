@@ -4437,6 +4437,7 @@ function paneActions($, router, view) {
     usageFor: (period) => showPeriod(period, { tab: 'usage', notice: null, confirmDelete: false }),
     usageGroup: (group) => updateView($, router, { usageGroup: group, usageOpen: null }),
     usageCompare: () => updateView($, router, { usageCompare: !(router.view ?? view).usageCompare }),
+    usageBaseline: (model) => updateView($, router, { usageBaseline: model === '' ? null : model }),
     usageOpen: (row) => updateView($, router, { usageOpen: row }),
     // An insight's link: the Routes tab with the grid cell it names open.
     openRoute: (cell) => updateView($, router, { tab: 'routes', routeCell: cell, notice: null }),

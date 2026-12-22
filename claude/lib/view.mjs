@@ -87,6 +87,7 @@ export function initialView(model) {
     usagePeriod: 'session',
     usageGroup: 'activity',
     usageCompare: false,
+    usageBaseline: null,
     usageOpen: null,
     confirmDelete: false,
     configPath: null,

@@ -139,6 +139,42 @@ Box flexDirection="column"
     " "
   Box
     Text color="suggestion" weight="semibold"
+      "Higher model"
+    Text dimColor=true
+      " · Auto — costliest (Opus 5.5)"
+  Box
+    Text
+      "  "
+    Box flexShrink=0 width=24
+      Text
+        "Est. cost incurred"
+    Text
+      "≈$4.90"
+  Box
+    Text
+      "  "
+    Box flexShrink=0 width=24
+      Text
+        "Cost with higher model"
+    Text
+      "≈$10.00"
+  Box
+    Text
+      "  "
+    Text color="success"
+      "−$5.10 (−51%) vs higher model"
+  Box
+    Text
+      "  "
+    Text dimColor=true
+      "Compare with  "
+    Select key="usage-baseline" options=[{"value":"","label":"Auto — costliest (Opus 5.5)"},{"value":"claude-opus-5-5","label":"Opus 5.5"},{"value":"claude-sonnet-5-5","label":"Sonnet 5.5"},{"value":"claude-haiku-5-5","label":"Haiku 5.5"}] value=""
+  Text dimColor=true
+    "  same tokens · list-price estimate · main thread"
+  Text
+    " "
+  Box
+    Text color="suggestion" weight="semibold"
       "BY  "
     Button key="group-activity" label="Activity" variant="primary"
     Text

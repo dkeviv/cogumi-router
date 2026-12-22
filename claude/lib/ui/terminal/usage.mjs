@@ -46,6 +46,7 @@ export function terminalUsage(ui, model, { columns }) {
   const out = [periodRow(ui, model.period), scopeLine(ui, model.scope), deleteLine(ui, model.delete), ui.text(' ')];
   out.push(...summaryLines(ui, model.summary, columns));
   if (model.stats) out.push(ui.text(' '), ui.dim(`  ${model.stats.text}`));
+  if (model.higher) out.push(ui.text(' '), ...higherLines(ui, model.higher));
   if (model.breakdown) {
     out.push(ui.text(' '), ...breakdownLines(ui, model.breakdown, columns), ui.text(' '));
     const { compare } = model;
@@ -99,6 +100,34 @@ const scopeLine = (ui, scope) =>
         scope.model.tier ? ui.tier(scope.model.tier, scope.model.text) : ui.text(scope.model.text),
       )
     : ui.dim(scope.text);
+
+// The automatic or chosen comparison model, its two amounts and the control that changes it.
+function higherLines(ui, higher) {
+  const status = higher.automatic ? `Auto — costliest (${higher.model})` : higher.model;
+  const difference =
+    higher.difference.tone === 'muted'
+      ? ui.dim(higher.difference.text)
+      : ui.text(higher.difference.text, { color: ui.color(higher.difference.tone) });
+  const control = ui.Select
+    ? ui.Select({
+        key: higher.choice.key,
+        value: higher.choice.value,
+        options: higher.choice.options,
+        onSelect: higher.choice.pick,
+      })
+    : ui.Button({
+        key: higher.choice.cycle.key,
+        label: higher.choice.cycle.label,
+        onPress: higher.choice.cycle.press,
+      });
+  return [
+    ui.line(ui.head(higher.title), ui.dim(` · ${status}`)),
+    ...higher.amounts.map((amount) => ui.line('  ', ui.cell(24, amount.label), amount.value)),
+    ui.line('  ', difference),
+    ui.line('  ', ui.dim(`${higher.choice.label}  `), control),
+    ui.dim(`  ${higher.note}`),
+  ];
+}
 
 function summaryLines(ui, summary, columns) {
   if (summary.empty) return [ui.dim(summary.empty.text)];

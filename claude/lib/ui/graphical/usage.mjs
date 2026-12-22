@@ -83,6 +83,7 @@ export function graphicalUsage(ui, source, { columns }) {
       children: [
         periodBlock(ui, model),
         summaryCard(ui, model.summary, model.stats),
+        model.higher ? higherCard(ui, model.higher) : null,
         model.trend?.chart || model.trend?.single ? trendCard(ui, model.trend) : null,
         model.breakdown ? breakdownCard(ui, model.breakdown, model.compare) : null,
         model.insights ? insightsCard(ui, model.insights) : null,
@@ -171,6 +172,20 @@ function summaryCard(ui, summary, stats) {
 function trendCard(ui, trend) {
   if (trend.single) return ui.section(trend.title, {}, [footnote(ui, trend.single.graphical)]);
   return ui.section(trend.title, { hint: trend.hint }, [ui.trend(trend.chart), footnote(ui, trend.peak.graphical)]);
+}
+
+// The automatic or chosen comparison model, its two amounts and the selector.
+function higherCard(ui, higher) {
+  const status = higher.automatic ? `Auto — costliest (${higher.model})` : higher.model;
+  return ui.section(higher.title, { hint: status }, [
+    ui.field('Compare with', [ui.select(higher.choice)]),
+    ...higher.amounts.map((amount) => ui.field(amount.label, [figure(ui, amount.value)])),
+    ui.text(higher.difference.text, {
+      color: ui.color(higher.difference.tone),
+      wrap: 'wrap',
+    }),
+    footnote(ui, higher.note),
+  ]);
 }
 
 // A breakdown row's name: an activity in its tone, a tier as its bars and name, a model or route by name.

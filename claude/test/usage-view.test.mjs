@@ -83,7 +83,7 @@ test('the scope line says whose replies the period holds and what each is compar
 });
 
 test('the answer leads, then a cost table whose cents add up: cost − no routing = the difference, and its parts', () => {
-  assert.deepEqual(after(lines(), '−$4.70 (−52%) vs unrouted', 12), [
+  assert.deepEqual(after(lines(), '−$4.70 (−52%) vs unrouted', 19), [
     '−$4.70 (−52%) vs unrouted',
     '',
     '                              cost    vs unrouted    unrouted',
@@ -94,6 +94,13 @@ test('the answer leads, then a cost table whose cents add up: cost − no routin
     'session · API estimate      ≈$4.30         −$4.70      ≈$9.00',
     '',
     '  20 replies · 10 turns · input 22.0K · cache hit 73% · output 200',
+    '',
+    'Higher model · Auto — costliest (Opus 5.5)',
+    '  Est. cost incurred      ≈$4.30',
+    '  Cost with higher model  ≈$9.00',
+    '  −$4.70 (−52%) vs higher model',
+    '  Compare with   ▾',
+    '  same tokens · list-price estimate · main thread',
     '',
     'BY  [ Activity ] [ Model ] [ Tier ]   g next',
   ]);
