@@ -332,6 +332,16 @@ for (const surface of SURFACES) {
     }
   });
 
+  test(`${surface}: an open model row shows input, cache-read and output token counts`, () => {
+    const tree = draw({ usageGroup: 'model', usageOpen: 'model:claude-opus-5-5' }, { surface });
+    const words = texts(card(tree, 'Breakdown'));
+    for (const text of ['input 4.4K', 'cache read 3.2K', 'output 40'])
+      assert.ok(
+        words.some((word) => word.includes(text)),
+        `${text} in ${words.join('|')}`,
+      );
+  });
+
   test(`${surface}: an open row lists its children inside the same card, indented, and its cost parts`, () => {
     const tree = draw({ usageOpen: 'activity:code' }, { surface });
     const breakdown = card(tree, 'Breakdown');

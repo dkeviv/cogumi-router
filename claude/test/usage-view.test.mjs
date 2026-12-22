@@ -267,6 +267,11 @@ test('the breakdown groups by activity, model or tier, g presses the next groupi
   ]);
 });
 
+test('an open model row shows input, cache-read and output token counts', () => {
+  const all = lines({ usageGroup: 'model', usageOpen: 'model:claude-opus-5-5' }).join(' ').replace(/\s+/g, ' ');
+  for (const text of ['input 4.4K', 'cache read 3.2K', 'output 40']) assert.ok(all.includes(text), all);
+});
+
 test('c switches the trend for What if: the same tokens on each model alone, against yours', () => {
   const { calls, actions } = recorder();
   const trend = render({}, { actions });

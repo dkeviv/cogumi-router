@@ -251,7 +251,7 @@ Box flexDirection="column"
   Text dimColor=true
     "      cheaper −$3.60 · stronger $0.00 · cache rebuilds +$0.10 · input 11.0K ·"
   Text dimColor=true
-    "      output 100"
+    "      cache read 8.0K · output 100"
   Text
     " "
   Box

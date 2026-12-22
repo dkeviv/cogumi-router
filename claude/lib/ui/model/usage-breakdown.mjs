@@ -29,6 +29,19 @@ function nameOf(by, name) {
   return { kind: 'plain', text, graphical: text };
 }
 
+// A model row's observed token counts: input is the total prompt (cache reads included), so it is not
+// added to cacheRead again. Null means an older/incomplete record, never a zero reading.
+const tokenCounts = (sums) => {
+  const [, , , , , , input, cacheRead, output] = sums;
+  if (![input, cacheRead, output].every(Number.isFinite)) return null;
+  return {
+    input,
+    cacheRead,
+    output,
+    text: `input ${formatTokens(input)} · cache read ${formatTokens(cacheRead)} · output ${formatTokens(output)}`,
+  };
+};
+
 // The period's cost by activity, model or tier, most first; `g` presses the next grouping. A row opens to what it
 // holds and its cost parts. A narrow terminal drops "mostly on" (or the share) before any number.
 export function breakdownOf(view, actions, summary, compare, billing) {
@@ -72,15 +85,21 @@ export function breakdownOf(view, actions, summary, compare, billing) {
     const route = by === 'model' ? null : mostlyOn(cellsWhere(cells, by, one.name));
     const fraction = routedUsd > 0 ? one.sums[1] / routedUsd : 0;
     const [, , , cheaper, stronger, switched, input, , output] = one.sums;
+    const tokens = by === 'model' ? tokenCounts(one.sums) : undefined;
+    const tokenDetail =
+      by === 'model'
+        ? (tokens?.text ?? 'token usage unavailable')
+        : `input ${formatTokens(input)} · output ${formatTokens(output)}`;
     const note = missing.has(one.name)
-      ? `comparison unavailable · input ${formatTokens(input)} · output ${formatTokens(output)}`
-      : `cheaper ${signedUsd(cents(cheaper))} · stronger ${signedUsd(cents(stronger))} · cache rebuilds ${signedUsd(cents(switched))} · input ${formatTokens(input)} · output ${formatTokens(output)}`;
+      ? `comparison unavailable · ${tokenDetail}`
+      : `cheaper ${signedUsd(cents(cheaper))} · stronger ${signedUsd(cents(stronger))} · cache rebuilds ${signedUsd(cents(switched))} · ${tokenDetail}`;
     return {
       key: `row-${id}`,
       open,
       toggle: () => actions.usageOpen(open ? null : id),
       name: nameOf(by, one.name),
       ...numbers(one.sums, missing.has(one.name)),
+      ...(by === 'model' ? { tokens } : {}),
       // The terminal's last column where it fits: the share of a model, else the route an activity or tier mostly ran.
       tail: by === 'model' ? percent(fraction) : route ? routeText(route) : null,
       // A card's bar: the row's share of the routed cost, with its figure.
