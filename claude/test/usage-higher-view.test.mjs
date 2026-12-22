@@ -3,6 +3,7 @@ import test from 'node:test';
 import { DEFAULTS } from '../lib/config.mjs';
 import { renderPanel } from '../lib/panel.mjs';
 import { usageOf } from '../lib/ui/model/usage.mjs';
+import { higherViewOf } from '../lib/ui/model/usage-higher.mjs';
 import { initialView } from '../lib/view.mjs';
 import { controls, ELEMENTS, recorder, screen } from './harness.mjs';
 import { NOW, SESSION, STORE } from './usage-fixtures.mjs';
@@ -118,4 +119,29 @@ test('without Select, terminal offers the next comparison and wraps back to auto
 
 test('the view starts with an automatic baseline', () => {
   assert.equal(initialView('claude-opus-5-5').usageBaseline, null);
+});
+
+test('displayed amounts and percentage are derived from rounded cents', () => {
+  const actions = recorder().actions;
+  const summary = (actual, higher) => ({
+    replies: 1,
+    routedUsd: actual,
+    whatIf: { candidate: [1, higher] },
+    observed: { uncomparedReplies: 0 },
+  });
+  const shown = (actual, higher) => higherViewOf({}, summary(actual, higher), actions, 'api');
+
+  const rounded = shown(1.004, 2.006);
+  assert.deepEqual(
+    rounded.amounts.map((amount) => amount.value),
+    ['≈$1.00', '≈$2.01'],
+  );
+  assert.equal(rounded.difference.text, '−$1.01 (−50%) vs higher model');
+
+  const tiny = shown(1, 1.004);
+  assert.deepEqual(
+    tiny.amounts.map((amount) => amount.value),
+    ['≈$1.00', '≈$1.00'],
+  );
+  assert.equal(tiny.difference.text, '$0.00 vs higher model');
 });

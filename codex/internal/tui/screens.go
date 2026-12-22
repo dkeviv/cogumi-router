@@ -335,10 +335,12 @@ func (c *canvas) higherModel(st route.Stats, chosen string) {
 	if picked {
 		tag = "selected"
 	}
+	actual := math.Round(st.RoutedUSD*100) / 100
+	higherAmount := math.Round(cost.USD*100) / 100
+	diff := math.Round((actual-higherAmount)*100) / 100
 	c.flow(kv("Higher model"), []seg{plain(" " + cost.Model + " (" + tag + ")")})
-	c.flow(blankKV(), []seg{plain("Est. cost incurred")}, []seg{plain("≈ " + dollars(st.RoutedUSD))})
-	c.flow(blankKV(), []seg{plain("Cost with higher model")}, []seg{plain("≈ " + dollars(cost.USD))})
-	diff := st.RoutedUSD - cost.USD
+	c.flow(blankKV(), []seg{plain("Est. cost incurred")}, []seg{plain("≈ " + dollars(actual))})
+	c.flow(blankKV(), []seg{plain("Cost with higher model")}, []seg{plain("≈ " + dollars(higherAmount))})
 	role := roleNone
 	switch {
 	case diff < 0:
@@ -346,7 +348,7 @@ func (c *canvas) higherModel(st route.Stats, chosen string) {
 	case diff > 0:
 		role = roleWarn
 	}
-	c.flow(blankKV(), []seg{col(role, signedUSD(diff)+signedPercent(diff, cost.USD)), plain(" vs higher model")})
+	c.flow(blankKV(), []seg{col(role, signedUSD(diff)+signedPercent(diff, higherAmount)), plain(" vs higher model")})
 	c.flow(blankKV(), []seg{dim("same tokens")}, []seg{dim("≈ list price")}, []seg{dim("main thread")})
 }
 

@@ -122,6 +122,30 @@ func TestUsageTokenRowsByModel(t *testing.T) {
 	}
 }
 
+func TestUsageComparisonRoundsCentsBeforeTheDifference(t *testing.T) {
+	s := fixture()
+	s.Stats.RoutedUSD = 1.004
+	s.Stats.ModelCosts[0].USD = 2.006
+	out := higherUsage(s, "")
+	if line := usageLine(t, out, "Est. cost incurred"); !strings.Contains(line, "≈ $1.00") {
+		t.Errorf("incurred amount not rounded to cents: %q", line)
+	}
+	if line := usageLine(t, out, "Cost with higher model"); !strings.Contains(line, "≈ $2.01") {
+		t.Errorf("higher amount not rounded to cents: %q", line)
+	}
+	if !strings.Contains(out, "−$1.01 (−50%) vs higher model") {
+		t.Errorf("displayed difference does not follow the rounded amounts:\n%s", out)
+	}
+
+	tiny := fixture()
+	tiny.Stats.RoutedUSD = 1
+	tiny.Stats.ModelCosts[0].USD = 1.004
+	out = higherUsage(tiny, "")
+	if line := usageLine(t, out, "vs higher model"); !strings.Contains(line, "$0.00") || strings.Contains(line, "%") {
+		t.Errorf("sub-cent rounding should show a zero dollar difference without a percentage: %q", line)
+	}
+}
+
 func TestUsageComparisonCyclesAndFooterClick(t *testing.T) {
 	m, _ := connected(t, fixture())
 	m.tab = TabUsage
@@ -174,5 +198,18 @@ func TestUsageComparisonResetsWhenTheFocusedSessionChanges(t *testing.T) {
 	press(m, "]")
 	if m.compareModel != "" {
 		t.Fatalf("changing focused session kept comparison %q", m.compareModel)
+	}
+}
+
+func TestFleetRefocusResetsTheComparison(t *testing.T) {
+	m, e, ss := fleetPanel(t)
+	s := fixture()
+	m.st.snap = &s
+	m.tab = TabUsage
+	m.compareModel = "gpt-6-sol"
+	e.sessions <- ss[1:]
+	refresh(t, m, func(st fleetState) bool { return st.focus != ss[0].ID })
+	if m.compareModel != "" {
+		t.Fatalf("fleet refocus kept comparison %q for a new session", m.compareModel)
 	}
 }

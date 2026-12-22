@@ -3,6 +3,7 @@
 
 import { costText, modelName, signedUsd } from '../../display.mjs';
 import { savingTone } from '../tokens.mjs';
+import { cents } from './usage-shared.mjs';
 
 /**
  * Pick a comparison model and compare its recorded all-on-one-model cost with
@@ -45,12 +46,6 @@ export function higherModelOf(summary, selected = null) {
   };
 }
 
-const signedPercent = (value) => {
-  const rounded = Math.round(value);
-  if (rounded === 0) return '0%';
-  return `${rounded < 0 ? '−' : '+'}${Math.abs(rounded)}%`;
-};
-
 /**
  * The words, values and choice the Usage renderers draw for the automatic
  * or explicitly selected comparison model.
@@ -81,19 +76,23 @@ export function higherViewOf(view, summary, actions, billing) {
   const next = options[(at + 1) % options.length];
   if (!next) return null;
   const pick = (id) => actions.usageBaseline(id === '' ? null : id);
+  const actualUsd = cents(higher.actualUsd);
+  const higherUsd = cents(higher.higherUsd);
+  const differenceUsd = cents(actualUsd - higherUsd);
+  const differencePct = higherUsd > 0 ? Math.round((differenceUsd / higherUsd) * 100) : null;
   return {
     title: 'Higher model',
     model: modelName(higher.model),
     automatic: higher.automatic,
     amounts: [
-      { label: 'Est. cost incurred', value: costText(higher.actualUsd, billing) },
-      { label: 'Cost with higher model', value: costText(higher.higherUsd, billing) },
+      { label: 'Est. cost incurred', value: costText(actualUsd, billing) },
+      { label: 'Cost with higher model', value: costText(higherUsd, billing) },
     ],
     difference: {
-      text: `${signedUsd(higher.differenceUsd)}${
-        higher.differencePct === null ? '' : ` (${signedPercent(higher.differencePct)})`
+      text: `${signedUsd(differenceUsd)}${
+        differencePct ? ` (${differencePct < 0 ? '−' : '+'}${Math.abs(differencePct)}%)` : ''
       } vs higher model`,
-      tone: savingTone(higher.differenceUsd),
+      tone: savingTone(differenceUsd),
     },
     note: 'same tokens · list-price estimate · main thread',
     choice: {

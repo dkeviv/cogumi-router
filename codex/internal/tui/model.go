@@ -98,7 +98,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		m.light = !msg.IsDark()
 	case fleetMsg:
+		previousFocus := m.st.focus
 		m.st = m.f.state()
+		if m.st.focus != previousFocus {
+			m.compareModel = ""
+		}
 		if m.st.ended && !m.ending {
 			m.ending = true
 			return m, tea.Batch(waitFleetCmd(m.f), tea.Tick(endedExit, func(time.Time) tea.Msg { return endedMsg{} }))
