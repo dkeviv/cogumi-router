@@ -2,6 +2,10 @@
 
 These results inform the default routes. They are small tests, not a claim about real session savings.
 
+## Usage estimates
+
+The Usage view's **Higher model** block prices the same observed main-thread input, cached input and output at each fully priced model and defaults to the costliest candidate for that mix. It compares list prices only. It does not show how many tokens another model would have used, predict its cache behaviour, or measure answer quality. It is hidden when pricing coverage is incomplete; older engines that do not send the model fields hide the whole block. The [user guide](user-guide.md) explains the two amounts and the `c` selector.
+
 ## Goal and phase classifier checks
 
 On 2026-11-13 an initial eight synthetic Jev 1.14 cases matched six expected goal/phase pairs. The failures recast an ongoing code task as debug during test fixes and as ops after a short approval of a test command. The goal instructions were corrected to distinguish the durable deliverable from the latest proposal. The revised request matched all eight, then four fresh boundaries also matched: an explicit new ops task overriding a code anchor, docs validation, investigation inside code work, and Russian mixed test-and-fix work.

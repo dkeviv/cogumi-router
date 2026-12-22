@@ -336,7 +336,7 @@ At 120 columns or wider, the list and detail sit side by side. An accent bar `�
 - **Routes**: the tier routes in the session's mode. Press `r` to inspect effective model and effort for the generic route and each activity. The table has a row per activity and a cell per tier. Each cell names its source: `mode tier` or `mode activity` for explicit mode targets, `activity override` for an explicit `activities` cell, `built-in` for a shipped preference, `inherited` when the activity uses its generic route, `mode transform` for a custom mode rule, or `balanced`. If the configured preference fails a compatibility, effort or context check, the cell shows that preference and the route selected in its place. Candidate fit is unverified without a measured context window. A pending pin previews balanced targets. The decision detail shows the route selected for the last request. The section also shows the compatibility group, incompatible models, unknown catalog entries and an unavailable catalog.
 - **Switching**: the votes and the score each needs for going up and down (`up after 2 votes at score ≥ 0.65`), the minimum dwell, the escalation hold, the review interval and the score for a jump. The score is the share of the classifier's probability behind the move. A switch that costs cache raises the bar.
 
-**Usage** shows the cost against no routing, counts (replies, switches, cache reuse, the last switch), and replies by tier and activity as block bars. When pricing coverage is incomplete, it shows `N of M replies not priced · no total` instead of a dollar subtotal. Every dollar figure is a list-price estimate, marked `≈`. Your ChatGPT plan is billed by usage limits, not dollars, so none of it is a bill.
+**Usage** shows the cost against no routing, a **Higher model** comparison, per-model token totals, counts (replies, switches, cache reuse, the last switch), and replies by tier and activity as block bars. When pricing coverage is incomplete, it shows `N of M replies not priced · no total` instead of a dollar subtotal. Every dollar figure is a list-price estimate, marked `≈`. Your ChatGPT plan is billed by usage limits, not dollars, so none of it is a bill.
 
 For dollars, Codex's own `/status` shows its token usage.
 
@@ -344,7 +344,11 @@ The headline is the signed difference: `−$0.84 (−31%)` means routing cost le
 
 The routed estimate uses the model reported by the backend, with the requested model as fallback when the backend omits it. Both estimates use the reply's observed uncached input, cached input and output tokens, including reasoning. They compare model prices, not task quality or ROI. They do not simulate the tokens or cache hits another model or reasoning effort would have used. A higher effort on the same model has the same token prices and therefore shows no price difference in this comparison. A more capable model can cost more; this accounting does not change routing decisions.
 
-![Router panel, Usage view: the signed cost against no routing, the cheaper and dearer totals, counts, and replies by tier and activity as bars](images/router-tui-usage.svg)
+**Higher model** shows **Est. cost incurred** and **Cost with higher model** for the same main-thread routed replies, with the model named. The default is the costliest model for the session's observed token mix whose configured price is complete. Press `c` to cycle through every candidate and back to the automatic choice. The line marks the automatic pick `(costliest)` and an explicit choice `(selected)`. The difference is signed, and its percent is a share of the higher-model cost. A zero higher-model cost leaves only the dollar difference. The choice is local to this panel and resets when the focused session changes; it changes no routing setting. The block is hidden when pricing coverage is incomplete. **By model** lists the routed replies, input, the cached subset of input and output for every model in these main-thread stats. Its token rows remain visible when a dollar comparison is unavailable. Both blocks are absent from an older engine that does not send them.
+
+These are estimates on the same observed tokens, not a bill or a prediction of another model's token count, cache use or answer quality.
+
+![Router panel, Usage view: the signed cost against no routing, the Higher model comparison, token totals by model, counts, and replies by tier and activity as bars](images/router-tui-usage.svg)
 
 `--session` locks the panel to one session: no list, only that session's detail, plus Policy and Usage. Keys `[`, `]`, `↑` and `↓` do nothing there.
 
@@ -375,6 +379,7 @@ When a router goes away, its sessions show `disconnected`, and leave the list 10
 | `space`            | pause the selected session, or resume it                                                    |
 | `P`                | pause every session of the selected session's home, or resume them                          |
 | `s` (Policy)       | open the mode popover: `1 cost  2 balanced  3 quality  4 default`, for the selected session |
+| `c` (Usage)        | cycle the higher-model comparison: automatic costliest, then each candidate, back to automatic |
 | `?`                | show or hide the help overlay                                                               |
 | `q`, `ctrl+c`      | quit the panel                                                                              |
 

@@ -161,7 +161,7 @@ Notes on the steps:
 - **Step 4, classifier.** Only the first step of a turn asks, and not when the turn is pinned. Later steps reuse the turn's route, except for the cases in [Routing decisions](#routing-decisions).
 - **Step 7, footer.** The engine queues the write when it decides, before the request goes upstream, so the footer repaints while the step runs. Writes for one thread keep their order. If a write fails, routing continues and the panel shows `footer not synced`.
 - **Step 9, rewrite.** The proxy buffers the body and changes only `model` and `reasoning.effort`. Every other byte is the original.
-- **Step 12, usage.** A tee on the stream reads `response.completed` before Codex can send its next step.
+- **Step 12, usage.** A tee on the stream reads `response.completed` before Codex can send its next step. Routed main-thread replies also keep a per-accounting-model token tally and the list-price cost of that mix at each fully priced configured model. The snapshot's additive `ModelUsage` and `ModelCosts` fields let the Usage view show token rows and the higher-model comparison without another command.
 
 Requests whose metadata proves they cannot be routed (including compaction and side-thread requests) skip request-body parsing and are forwarded byte-for-byte; with no Decider, all request bodies also skip parsing. When a Decider supports passthrough notification, the proxy signals it before forwarding, and the edge-brain link orders that signal before the response's usage observation so the response cannot count against a pending routed decision.
 
