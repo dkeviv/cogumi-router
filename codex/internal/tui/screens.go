@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -257,6 +258,10 @@ func (c *canvas) usage(v view) {
 			[]seg{dim(fmt.Sprintf("≈ %s with no routing", dollars(st.BaselineUSD)))})
 		c.flow(blankKV(), []seg{dim("plan is limits, not billed")}, []seg{dim("≈ is list price")})
 	}
+	if pricingComplete(st) && len(st.ModelCosts) > 0 {
+		c.blank()
+		c.higherModel(st, v.compareModel)
+	}
 	counts := [][]seg{
 		{plain(plural(st.Replies, "reply", "replies") + " since " + st.Since.Format(timeLayout))},
 		{plain(plural(st.Switches, "switch", "switches"))},
@@ -277,6 +282,9 @@ func (c *canvas) usage(v view) {
 			line = append(line, dim(" (inside a turn)"))
 		}
 		c.add(line...)
+	}
+	if len(st.ModelUsage) > 0 {
+		c.modelUsageRows(st)
 	}
 
 	c.blank()
@@ -303,6 +311,88 @@ func (c *canvas) usage(v view) {
 			lead = kv("Activity")
 		}
 		c.countRow(lead, col(roleActivity, pad(string(a.name), nameCell)), roleActivity, a.n, top, st.Replies)
+	}
+}
+
+// pickedModelCost returns the selected priced comparison model, or the
+// costliest when chosen is empty/unknown. Its bool says whether the user chose it.
+func pickedModelCost(st route.Stats, chosen string) (route.ModelCost, bool) {
+	if len(st.ModelCosts) == 0 {
+		return route.ModelCost{}, false
+	}
+	for _, candidate := range st.ModelCosts {
+		if candidate.Model == chosen {
+			return candidate, true
+		}
+	}
+	return st.ModelCosts[0], false
+}
+
+// higherModel draws the comparison against one model and its coverage gate.
+func (c *canvas) higherModel(st route.Stats, chosen string) {
+	cost, picked := pickedModelCost(st, chosen)
+	tag := "costliest"
+	if picked {
+		tag = "selected"
+	}
+	c.flow(kv("Higher model"), []seg{plain(" " + cost.Model + " (" + tag + ")")})
+	c.flow(blankKV(), []seg{plain("Est. cost incurred")}, []seg{plain("≈ " + dollars(st.RoutedUSD))})
+	c.flow(blankKV(), []seg{plain("Cost with higher model")}, []seg{plain("≈ " + dollars(cost.USD))})
+	diff := st.RoutedUSD - cost.USD
+	role := roleNone
+	switch {
+	case diff < 0:
+		role = roleOK
+	case diff > 0:
+		role = roleWarn
+	}
+	c.flow(blankKV(), []seg{col(role, signedUSD(diff)+signedPercent(diff, cost.USD)), plain(" vs higher model")})
+	c.flow(blankKV(), []seg{dim("same tokens")}, []seg{dim("≈ list price")}, []seg{dim("main thread")})
+}
+
+type namedModelUsage struct {
+	name  string
+	usage route.ModelUsage
+}
+
+// modelUsageRows lists the token totals per accounting model, largest total
+// first and the name as a stable tie-break.
+func modelUsageRows(usage map[string]route.ModelUsage) []namedModelUsage {
+	rows := make([]namedModelUsage, 0, len(usage))
+	for name, one := range usage {
+		rows = append(rows, namedModelUsage{name: name, usage: one})
+	}
+	slices.SortFunc(rows, func(a, b namedModelUsage) int {
+		at := a.usage.InputTokens + a.usage.OutputTokens
+		bt := b.usage.InputTokens + b.usage.OutputTokens
+		switch {
+		case at > bt:
+			return -1
+		case at < bt:
+			return 1
+		case a.name < b.name:
+			return -1
+		case a.name > b.name:
+			return 1
+		}
+		return 0
+	})
+	return rows
+}
+
+func (c *canvas) modelUsageRows(st route.Stats) {
+	c.blank()
+	for i, row := range modelUsageRows(st.ModelUsage) {
+		lead := blankKV()
+		if i == 0 {
+			lead = kv("By model")
+		}
+		u := row.usage
+		c.flow(lead,
+			[]seg{plain(row.name)},
+			[]seg{plain(plural(u.Replies, "reply", "replies"))},
+			[]seg{plain("input " + fmtTokens(u.InputTokens) + " (" + fmtTokens(u.CachedInputTokens) + " cached)")},
+			[]seg{plain("output " + fmtTokens(u.OutputTokens))})
 	}
 }
 

@@ -85,9 +85,10 @@ type view struct {
 	light        bool // a light terminal background; dark until known
 	fleet        *fleetState
 	locked       bool
-	loading      bool // the focused session's snapshot has not arrived
-	zoom         bool // stacked: the detail alone, without the list
-	routeDetails bool // the activity-by-tier routes are expanded
+	loading      bool   // the focused session's snapshot has not arrived
+	zoom         bool   // stacked: the detail alone, without the list
+	routeDetails bool   // the activity-by-tier routes are expanded
+	compareModel string // Usage comparison model; empty is auto (costliest)
 	pane         pane
 	help         bool
 	popover      popover
@@ -600,6 +601,9 @@ func footerBindings(v view) []key.Binding {
 			} else {
 				out = append(out, keys.Routes)
 			}
+		}
+		if v.tab == TabUsage && len(v.snap.Stats.ModelCosts) > 0 {
+			out = append(out, keys.Compare)
 		}
 		out = append(out, described(keys.Toggle, toggle), described(keys.Home, home))
 	}

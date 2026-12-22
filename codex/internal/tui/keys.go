@@ -23,6 +23,7 @@ type keyMap struct {
 	Home        key.Binding
 	Mode        key.Binding
 	Routes      key.Binding
+	Compare     key.Binding
 	Help        key.Binding
 	Quit        key.Binding
 
@@ -45,6 +46,7 @@ var keys = keyMap{
 	Home:        key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "pause home")),
 	Mode:        key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "mode")),
 	Routes:      key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "activity routes")),
+	Compare:     key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "compare model")),
 	Help:        key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 	Quit:        key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 
@@ -63,7 +65,7 @@ func (k keyMap) groups() []helpGroup {
 		{"Navigate", []key.Binding{k.Up, k.Down, k.Open, k.Back, k.PrevSession, k.NextSession, k.Help, k.Quit}},
 		{"Session", []key.Binding{k.Pin, k.Toggle, k.Mode, k.Routes}},
 		{"Pause", []key.Binding{k.Home}},
-		{"Views", []key.Binding{k.Next, k.Prev}},
+		{"Views", []key.Binding{k.Next, k.Prev, k.Compare}},
 	}
 }
 

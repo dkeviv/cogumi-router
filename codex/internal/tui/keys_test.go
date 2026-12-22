@@ -152,7 +152,7 @@ func TestFooterFollowsTheState(t *testing.T) {
 		{"a paused home resumes", view{snap: fixture(), tab: TabSessions, fleet: &paused}, "p pin · space pause · P resume home · tab views · q quit · ? help"},
 		{"policy offers the preset", view{snap: fixture(), tab: TabPolicy, fleet: &many}, "↑↓ scroll · s mode · space pause · P pause home · tab views · q quit · ? help"},
 		{"policy without a classifier", view{snap: off, tab: TabPolicy, fleet: &many}, "↑↓ scroll · space pause · P pause home · tab views · q quit · ? help"},
-		{"usage", view{snap: fixture(), tab: TabUsage, fleet: &many}, "↑↓ scroll · space pause · P pause home · tab views · q quit · ? help"},
+		{"usage", view{snap: fixture(), tab: TabUsage, fleet: &many}, "↑↓ scroll · c compare model · space pause · P pause home · tab views · q quit · ? help"},
 		{"locked panel", view{snap: fixture(), tab: TabSessions, fleet: &many, locked: true}, "↑↓ scroll · p pin · space pause · P pause home · tab views · q quit · ? help"},
 		{"zoomed detail has no list keys", view{snap: fixture(), tab: TabSessions, fleet: &many, zoom: true}, "↑↓ scroll · p pin · space pause · P pause home · tab views · q quit · ? help"},
 		{"disconnected keeps navigation only", view{snap: fixture(), tab: TabSessions, fleet: &many, disconnected: true}, "↑↓ select · tab views · q quit · ? help"},

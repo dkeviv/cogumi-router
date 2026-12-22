@@ -77,6 +77,16 @@ func fixture() route.Snapshot {
 			RoutedUSD:            1.87, BaselineUSD: 2.71,
 			SavingsUSD: .94, ExtraUSD: .10,
 			PricedReplies: 48, EligibleReplies: 48,
+			ModelUsage: map[string]route.ModelUsage{
+				"gpt-6.2-sol": {Replies: 6, InputTokens: 1_500_000, CachedInputTokens: 1_300_000, OutputTokens: 12_000},
+				"gpt-6-sol":   {Replies: 22, InputTokens: 2_500_000, CachedInputTokens: 2_200_000, OutputTokens: 18_000},
+				"gpt-6-luna":  {Replies: 20, InputTokens: 900_000, CachedInputTokens: 800_000, OutputTokens: 7_000},
+			},
+			ModelCosts: []route.ModelCost{
+				{Model: "gpt-6.2-sol", USD: 2.40},
+				{Model: "gpt-6-sol", USD: 1.55},
+				{Model: "gpt-6-luna", USD: .70},
+			},
 		},
 		ApproxTokens: 44_600, Window: 272_000,
 		Worth: []route.Finding{

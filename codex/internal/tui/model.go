@@ -60,10 +60,11 @@ type model struct {
 	focus  time.Time
 	now    func() time.Time
 
-	light        bool // the terminal background is light; dark until it says so
-	zoom         bool // stacked: the selected session's detail without the list
-	routeDetails bool // Policy's activity-by-tier route preview is expanded
-	pane         pane // side by side: which half has the focus
+	light        bool   // the terminal background is light; dark until it says so
+	zoom         bool   // stacked: the selected session's detail without the list
+	routeDetails bool   // Policy's activity-by-tier route preview is expanded
+	compareModel string // Usage comparison model; empty is auto (costliest)
+	pane         pane   // side by side: which half has the focus
 	help         bool
 	popover      popover
 	toast        string
@@ -314,6 +315,10 @@ func (m *model) run(b key.Binding) tea.Cmd {
 			m.routeDetails = !m.routeDetails
 			m.scroll = 0
 		}
+	case is(b, keys.Compare):
+		if m.tab == TabUsage {
+			m.cycleCompare()
+		}
 	case is(b, keys.Toggle):
 		cmd := toggleCommand(m.st.focus, m.snap().Mode)
 		return m.command(cmd, map[route.Op]string{route.OpPause: "session paused", route.OpResume: "session resumed"}[cmd.Op])
@@ -384,6 +389,26 @@ func (m *model) cycle(d int) {
 	m.show(Tabs[(i+d+len(Tabs))%len(Tabs)], d)
 }
 
+// cycleCompare walks Auto, then each candidate in the engine's cost order,
+// back to Auto. An unknown selection is treated as Auto before the step.
+func (m *model) cycleCompare() {
+	costs := m.snap().Stats.ModelCosts
+	if len(costs) == 0 {
+		return
+	}
+	i := slices.IndexFunc(costs, func(c route.ModelCost) bool { return c.Model == m.compareModel })
+	switch {
+	case i < 0 || i+1 == len(costs):
+		if i < 0 {
+			m.compareModel = costs[0].Model
+		} else {
+			m.compareModel = ""
+		}
+	default:
+		m.compareModel = costs[i+1].Model
+	}
+}
+
 // listed returns the index of session id in the sessions list.
 func (m *model) listed(id string) (int, bool) {
 	i := slices.IndexFunc(m.st.all(), func(s fleetSession) bool { return s.ID == id })
@@ -417,6 +442,7 @@ func (m *model) focusOn(id string) tea.Cmd {
 	if id == m.st.focus || !m.f.pick(id) {
 		return nil
 	}
+	m.compareModel = ""
 	m.scroll = 0
 	m.st.focus, m.st.snap = id, nil
 	f := m.f
@@ -502,5 +528,6 @@ func (m *model) view() view {
 		notice: m.notice, styled: true, light: m.light, fleet: &m.st, locked: m.f.locked != "",
 		loading: m.st.snap == nil && m.st.focus != "" && !m.st.disconnected,
 		zoom:    m.zoom, routeDetails: m.routeDetails, pane: m.pane, help: m.help, popover: m.popover, toast: m.toast, scroll: m.scroll,
+		compareModel: m.compareModel,
 	}
 }
