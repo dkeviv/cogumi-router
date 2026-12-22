@@ -139,6 +139,22 @@ type Switch struct {
 	MidTurn  bool            `json:"MidTurn"`
 }
 
+// ModelUsage sums the observed tokens of the replies accounted to one model.
+// InputTokens is all prompt tokens; CachedInputTokens is the cached part of it.
+type ModelUsage struct {
+	Replies           int `json:"Replies"`
+	InputTokens       int `json:"InputTokens"`
+	CachedInputTokens int `json:"CachedInputTokens"`
+	OutputTokens      int `json:"OutputTokens"`
+}
+
+// ModelCost is what the session's observed tokens would cost at one priced
+// model's list prices. It is a counterfactual, not a route or a recommendation.
+type ModelCost struct {
+	Model string  `json:"Model"`
+	USD   float64 `json:"USD"`
+}
+
 // Stats sums the session since its first routed reply. LastInputTokens and
 // LastCachedTokens are the last routed reply's; FitHeld counts the steps the
 // context guard moved off the policy's tier. Pricing coverage counts the
@@ -163,6 +179,8 @@ type Stats struct {
 	ExtraUSD             float64                 `json:"ExtraUSD"`        // sum of costlier replies' extra costs
 	PricedReplies        int                     `json:"PricedReplies"`   // replies with prices for both routed and native models
 	EligibleReplies      int                     `json:"EligibleReplies"` // routed replies considered for dollar estimates
+	ModelUsage           map[string]ModelUsage   `json:"ModelUsage,omitempty"`
+	ModelCosts           []ModelCost             `json:"ModelCosts,omitempty"`
 }
 
 // FindingKind names what a WORTH A LOOK finding is about, and so where the

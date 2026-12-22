@@ -57,6 +57,16 @@ func (t *tally) reply(d Decision, u responses.Usage, at time.Time, prices map[st
 	if t.inputTokens > 0 {
 		t.CacheReusePct = t.cachedTokens * 100 / t.inputTokens
 	}
+	if t.ModelUsage == nil {
+		t.ModelUsage = map[string]ModelUsage{}
+	}
+	usage := t.ModelUsage[d.Route.Model]
+	usage.Replies++
+	usage.InputTokens += t.LastInputTokens
+	usage.CachedInputTokens += t.LastCachedTokens
+	usage.OutputTokens += max(0, u.OutputTokens)
+	t.ModelUsage[d.Route.Model] = usage
+	t.ModelCosts = modelCosts(t.ModelUsage, prices)
 	t.EligibleReplies++
 	routed, okR := prices[d.Route.Model]
 	baseline, okB := prices[native]
@@ -71,6 +81,31 @@ func (t *tally) reply(d Decision, u responses.Usage, at time.Time, prices map[st
 }
 
 func completePrice(p config.Price) bool { return p.Input > 0 && p.CachedInput > 0 && p.Output > 0 }
+
+// modelCosts prices the whole observed token mix at every fully priced
+// configured model, highest estimate first. Ties use the model name so a
+// panel's automatic choice is stable.
+func modelCosts(usage map[string]ModelUsage, prices map[string]config.Price) []ModelCost {
+	var observed responses.Usage
+	for _, one := range usage {
+		observed.InputTokens += one.InputTokens
+		observed.CachedInputTokens += one.CachedInputTokens
+		observed.OutputTokens += one.OutputTokens
+	}
+	var costs []ModelCost
+	for model, price := range prices {
+		if completePrice(price) {
+			costs = append(costs, ModelCost{Model: model, USD: cost.USD(price, observed)})
+		}
+	}
+	slices.SortFunc(costs, func(a, b ModelCost) int {
+		if byCost := cmp.Compare(b.USD, a.USD); byCost != 0 {
+			return byCost
+		}
+		return cmp.Compare(a.Model, b.Model)
+	})
+	return costs
+}
 
 // push adds a reply's tier to the strip. A cell holds RepliesPerCell replies
 // and shows the last; past StripCells, pairs of cells merge.
@@ -332,6 +367,8 @@ func (t *tally) copy() Stats {
 	s.ByTier = maps.Clone(t.ByTier)
 	s.ByActivity = maps.Clone(t.ByActivity)
 	s.Strip = slices.Clone(t.Strip)
+	s.ModelUsage = maps.Clone(t.ModelUsage)
+	s.ModelCosts = slices.Clone(t.ModelCosts)
 	if t.LastSwitch != nil {
 		ls := *t.LastSwitch
 		s.LastSwitch = &ls

@@ -1,10 +1,12 @@
 package route
 
 import (
+	"encoding/json"
 	"maps"
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,6 +53,87 @@ func TestPricingUsesServedModel(t *testing.T) {
 				t.Fatalf("costs = routed %g, native %g; want .0031, .0021", st.RoutedUSD, st.BaselineUSD)
 			}
 		})
+	}
+}
+
+func TestModelUsageAndHigherModelCosts(t *testing.T) {
+	at := time.Date(2026, 10, 13, 18, 0, 0, 0, time.UTC)
+	prices := map[string]config.Price{
+		"alpha":        {Input: 1, CachedInput: .1, Output: 2},
+		"beta":         {Input: 10, CachedInput: 1, Output: 20},
+		"output-heavy": {Input: .5, CachedInput: .05, Output: 100},
+		"unused":       {Input: 5, CachedInput: .5, Output: 10},
+		"native":       {Input: 5, CachedInput: .5, Output: 10},
+		"partial":      {Input: 1},
+	}
+	st := newTally()
+	st.reply(Decision{Route: config.Route{Model: "alpha"}}, responses.Usage{InputTokens: 1000, CachedInputTokens: 200, OutputTokens: 100}, at, prices, "native")
+	st.reply(Decision{Route: config.Route{Model: "beta"}}, responses.Usage{InputTokens: 500, CachedInputTokens: 800, OutputTokens: 50}, at, prices, "native")
+
+	wantUsage := map[string]ModelUsage{
+		"alpha": {Replies: 1, InputTokens: 1000, CachedInputTokens: 200, OutputTokens: 100},
+		"beta":  {Replies: 1, InputTokens: 500, CachedInputTokens: 500, OutputTokens: 50},
+	}
+	if !reflect.DeepEqual(st.ModelUsage, wantUsage) {
+		t.Fatalf("ModelUsage = %+v, want %+v", st.ModelUsage, wantUsage)
+	}
+	var names []string
+	for _, candidate := range st.ModelCosts {
+		names = append(names, candidate.Model)
+	}
+	if want := []string{"output-heavy", "beta", "native", "unused", "alpha"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("candidate order = %v, want %v", names, want)
+	}
+	if math.Abs(st.ModelCosts[0].USD-.015435) > 1e-12 || math.Abs(st.ModelCosts[4].USD-.00117) > 1e-12 {
+		t.Fatalf("candidate costs = %+v; want output-heavy .015435 and alpha .00117", st.ModelCosts)
+	}
+	if math.Abs(st.RoutedUSD-.00252) > 1e-12 {
+		t.Fatalf("RoutedUSD = %g, want .00252", st.RoutedUSD)
+	}
+	if st.ModelCosts[len(st.ModelCosts)-1].USD >= st.RoutedUSD {
+		t.Fatalf("the cheapest candidate %+v should cost less than the mixed actual %g", st.ModelCosts[len(st.ModelCosts)-1], st.RoutedUSD)
+	}
+	if got := newTally().Stats; len(got.ModelUsage) != 0 || len(got.ModelCosts) != 0 {
+		t.Fatalf("fresh stats invented model data: %+v", got)
+	}
+}
+
+func TestModelUsageAndHigherModelCostsAreCopied(t *testing.T) {
+	st := newTally()
+	prices := map[string]config.Price{"alpha": {Input: 1, CachedInput: .1, Output: 2}}
+	st.reply(Decision{Route: config.Route{Model: "alpha"}}, responses.Usage{InputTokens: 1000, CachedInputTokens: 200, OutputTokens: 100}, time.Now(), prices, "alpha")
+	snap := st.copy()
+	if snap.ModelUsage == nil || len(snap.ModelCosts) == 0 {
+		t.Fatalf("copy lost model data: %+v", snap)
+	}
+	snap.ModelUsage["alpha"] = ModelUsage{Replies: 99}
+	snap.ModelCosts[0].USD = 99
+	if st.ModelUsage["alpha"].Replies != 1 || st.ModelCosts[0].USD == 99 {
+		t.Fatalf("copy shares model data with tally: %+v / %+v", st.ModelUsage, st.ModelCosts)
+	}
+}
+
+func TestModelUsageJSONNamesAreAdditive(t *testing.T) {
+	st := newTally()
+	prices := map[string]config.Price{"alpha": {Input: 1, CachedInput: .1, Output: 2}}
+	st.reply(Decision{Route: config.Route{Model: "alpha"}}, responses.Usage{InputTokens: 1000, CachedInputTokens: 200, OutputTokens: 100}, time.Now(), prices, "alpha")
+	b, err := json.Marshal(st.Stats)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["ModelUsage"] == nil || got["ModelCosts"] == nil {
+		t.Fatalf("wire JSON = %s, want additive ModelUsage and ModelCosts", b)
+	}
+	empty, err := json.Marshal(newTally().Stats)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(empty), "ModelUsage") || strings.Contains(string(empty), "ModelCosts") {
+		t.Fatalf("empty stats invented model fields: %s", empty)
 	}
 }
 
