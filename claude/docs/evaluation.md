@@ -39,6 +39,8 @@ Rules:
 - Cache writes use the lifetime Claude Code gives the main conversation. [Cache and cost](architecture.md#cache-and-cost) lists the rules in order.
 - Each turn uses the routing settings frozen for it, including [project settings](configuration.md#project-routing-settings). A pane save changes later turns only.
 
+The **Higher model** block asks a different question: what would those same compared main-thread tokens have cost on one model alone. It uses the recorded What-if cost for each candidate and selects the largest complete one by default. It is a list-price comparison of one observed token mix, not a measured saving, a prediction of another model's token count or cache behaviour, or a claim about answer quality. It excludes subagents, undated legacy totals and replies with no complete comparison. See [Higher-model comparison](user-guide.md#higher-model-comparison).
+
 Limits:
 
 | Limit                      | Effect                                                                                              |
@@ -50,7 +52,7 @@ Limits:
 | Uncounted calls            | Classifier charges, routing-off replies, titles, compaction and server-side tools. `/cost` has them |
 | Concurrent writers         | Claude Code's store has no atomic update, so two processes can lose one turn of a record            |
 
-Tests: `test/savings.test.mjs`, `test/hook-usage.test.mjs`, `test/usage.test.mjs`, `test/usage-view.test.mjs` and `test/savings-view.test.mjs`. They cover a saving session, a costlier session, equal routes at $0.00, cache expiry, compaction, model and effort changes, an unpriced model, a damaged store and two sessions that finish together.
+Tests: `test/savings.test.mjs`, `test/hook-usage.test.mjs`, `test/usage.test.mjs`, `test/usage-view.test.mjs`, `test/usage-higher.test.mjs`, `test/usage-higher-view.test.mjs`, `test/usage-tokens-by-model.test.mjs` and `test/savings-view.test.mjs`. They cover a saving session, a costlier session, equal routes at $0.00, cache expiry, compaction, model and effort changes, an unpriced model, a damaged store and two sessions that finish together.
 
 Two live sessions on 2026-10-10 matched Claude's own cost within rounding. A session with turns pinned to Haiku showed **Routed replies $0.48** against $0.480 reported for 16 replies. A second showed $0.45 against $0.446.
 

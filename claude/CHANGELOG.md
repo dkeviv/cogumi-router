@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- The Usage tab now shows **Est. cost incurred** beside the **Cost with higher model** for the same main-thread replies. It starts with the costliest complete model for the period, lets **Compare with** choose another, and shows the signed dollar and percentage difference. Open a **Model** row to see its input, cache-read and output tokens. These are list-price estimates of the same observed tokens, not a bill, quality score or prediction of another model's cache use.
+
 ## 2.0.0 (2026-12-20)
 
 ### Changes

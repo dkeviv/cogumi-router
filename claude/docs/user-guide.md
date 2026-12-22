@@ -267,10 +267,10 @@ See [Choose the classifier](#choose-the-classifier) to switch.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desktop-pane-usage-dark.png">
-  <img src="images/desktop-pane-usage-light.png" alt="The Usage tab over 7 days: period buttons, a summary table of cost against unrouted, a cost trend, a breakdown by activity, a worth-a-look note with a Routes button, a subagents section and Delete history." width="560">
+  <img src="images/desktop-pane-usage-light.png" alt="The Usage tab over 7 days: period buttons, a summary table of cost against unrouted, a Higher model comparison, a cost trend, a breakdown by activity, a worth-a-look note with a Routes button, a subagents section and Delete history." width="560">
 </picture>
 
-The tab reads top down: period, summary, trend, breakdown, worth a look, cache writes, subagents, about these numbers, **Delete history**. In a terminal **Delete history** is under the period, so a short pane still shows it. See [Compare routing with no routing](#compare-routing-with-no-routing).
+The tab reads top down: period, summary, higher model, trend, breakdown, worth a look, cache writes, subagents, about these numbers, **Delete history**. In a terminal **Delete history** is under the period, so a short pane still shows it. See [Compare routing with no routing](#compare-routing-with-no-routing) and [Higher-model comparison](#higher-model-comparison).
 
 ### Save and undo changes
 
@@ -501,6 +501,12 @@ Each row reads across: cost minus unrouted equals the difference. Down the table
 
 When replies have no comparison, the tab says `3 of 20 replies have no comparison: no saving is shown.` and shows cost alone. This is common with automatic provider caches. **What if** stays unavailable then. An effort-only profile says `Effort routing on one model: no saving is estimated`.
 
+### Higher-model comparison
+
+Usage also shows **Higher model** above the breakdown: **Est. cost incurred** and **Cost with higher model** for the same main-thread replies, with the model named and the signed dollar and percentage difference. The default is the costliest model **What if** can price completely for the period. **Compare with** chooses another candidate or returns to **Auto — costliest**. That choice changes only this view, never routing; if the chosen model no longer has complete coverage, the block returns to Auto. The percentage is the difference divided by the higher-model cost. The block is hidden when the period has no complete higher-model candidate.
+
+The comparison prices the same observed input, cache reads, cache writes and output on one model. It does not predict how many tokens another model would use, how its cache would behave, or the answer quality. It covers the dated, compared main-thread replies in **What if**'s scope, not subagents, undated totals or classifier calls.
+
 ### How dollars are paid
 
 Every dollar in the band, `/router`, the Now tab and Usage is an estimate: observed tokens at the API rates in `router.json`. It uses `≈` for every billing product. It is not an invoice or a measured quota use.
@@ -515,7 +521,7 @@ The router finds plan billing from the plan windows Claude Code reports. Without
 
 ### Break down and look closer
 
-- **BY** splits cost by **Activity**, **Model** or **Tier**. Press `g` for the next. Select **▸** to open a row.
+- **BY** splits cost by **Activity**, **Model** or **Tier**. Press `g` for the next. Select **▸** to open a row. A **Model** row's note has its input, cache-read and output tokens; input includes cache reads and cache writes.
 - The cost chart shows hours for Session and Today, weeks beyond 45 days, days otherwise.
 - **What if** (`c`) prices the period's tokens on each model alone beside the routed cost. **Trend** (`c`) goes back.
 - **WORTH A LOOK** needs 20 routed replies and lists up to three findings: a cell that carried a quarter or more of the cost, cache rebuilds that used 15% or more of the saving, and the cell that ran most above your model. Each has a button to **Routes** or **Policy**. The tab never says which model to use. It does not measure answer quality.
